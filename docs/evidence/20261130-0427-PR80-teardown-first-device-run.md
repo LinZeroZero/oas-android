@@ -7,7 +7,7 @@
 | PR | #80 |
 | 被测提交 | `23c78c73b417220f6cb141e7c1bc01757610174c` |
 | 被测文件 | `tools/teardown.sh`，**md5 `ee86a28131ec9655496a6b50924ecc47`**（设备侧 `md5sum` 与本地逐字一致） |
-| 本次**未覆盖** | ⑨ 的「有进程」分支（未真起后台 `logcat -s`）；`pkill` 返回 rc=1 的竞态未在真机出现 |
+| 本次**未覆盖** | 「真响铃」人工项；`pkill` 返回 rc=1 的竞态（本轮未复现）|
 
 > 上一轮评审指出：旧证据对应的是 `b8ef8482`（md5 `bad4a4ac…`），与 head 不同源。已**在被测提交上重跑一次**，并用设备侧 md5 对齐，本节即为对齐结果。
 
@@ -67,6 +67,28 @@ oas_files=0  tmp_files=0  auto_rot=0  user_rot=0  displays=0  daemon=none  logca
 
 1. **mksh：大变量经 `printf` 会丢**：`o1=$(dumpsys power)` 得 **135,154 B**，而 `printf "%s" "$o1" | wc -c` = **0**。修法：设备侧过滤（`dumpsys … 2>/dev/null | grep -o`），只带回小结果。
 2. **引号转义**：`run "… grep -c 'DisplayInfo{"oas"}' …"` 外层双引号里未转义的 `"` 会被拼成 `DisplayInfo{oas`，恒 0 命中，`sh -n` 也查不出来。改为 `\"oas\"`。
+
+## ⑨「有进程」分支（2026-11-30 04:58 补验）
+
+为避免 `pkill -f` 把包装 shell 一起杀掉（自匹配），驱动器写成文件执行，命令行里只有 `sh /data/local/tmp/drill.sh`。
+
+```text
+== 起一个后台 logcat -s OAStest ==
+pids_before=[14955 ]
+my_pid=14954 wrapper_cmdline=sh /data/local/tmp/drill.sh
+== ⑨ 杀自起 logcat 进程 ==
+  logcat pid=14955
+$ pkill -f '[l]ogcat -s'
+---
+SKIP: ringing-confirm
+TEARDOWN: PASS
+=== TEARDOWN_EXIT=0 DURATION=5s ===
+pids_after=[]
+```
+
+→ ⑨ **检出 1 个 → `pkill` 执行 → 事后 0 个**，且包装 shell（pid 14954）未被误杀；脚本整体 `PASS` / `EXIT=0` / **5 s**。
+
+事后现场：`leftover_logcat=none`、`oas_files=0`、`tmp_oas=0`、`focus=Operit`。
 
 ## 环境陷阱（记录）
 
