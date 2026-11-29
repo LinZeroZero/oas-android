@@ -116,6 +116,8 @@
 7. 越线：未碰不该碰的；未把 sha/PR 号写死进 PROGRESS（D-013/D-017）；只读位未动仓库（D-024）
 8. 复活检查：未把已删/已废弃之物当现存来写（文件、包、分支、岗位）
 
+**技能类文件的落点**：本仓不存技能副本——权威版在用户独立维护的技能仓库（不在本仓内）；平台侧安装目录 `/sdcard/Download/Operit/skills/<name>/SKILL.md`；仓内副本必与权威版分叉且判据更弱，确需仓内版本时先落 `DECISIONS.md` 条目。
+
 **结论**：1–8 全 ✅ = PASS；任一 ⚠ = CHANGES（须给「哪个文件、改成什么」）
 **通过才**：主 AI 签发 → squash 合并（`merge_method=squash`）→ 打 tag
 **draft → 正式**：REST `PATCH /pulls/<n>` 传 `{"draft": false}` 会**返回 200 但静默不生效**；必须用 GraphQL `markPullRequestReadyForReview(input:{pullRequestId:<node_id>})`。
