@@ -67,6 +67,8 @@
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
 - [ ] **BG-55 `tools/pr.sh` 不校验「审查 PASS」→ CI 绿 + 有签发就能合**：服务端 `required_pull_request_reviews=null`，`ready`/`merge` 只校 CI 与 `--expect-head`；`REVIEW: APPROVE @<sha>` 机制属 D-037 规则单，落地后须在本脚本补一道校验（用户 2026-11-30 裁定：先维持现状，此项作为 D-037 的前置依赖）
   - 归属：主 AI；必审（改 `tools/pr.sh` + `docs/WORKFLOW.md`）
+- [ ] **BG-56 `tools/teardown.sh:18` 注释把 proot 的 rc 标成「真机实测 rc=2」**：设备（toybox 0.8.9）实测 `ls -d` 无匹配 rc=**1**，GNU coreutils 9.4 才是 2；⑧ 的 sentinel 逻辑不依赖该值，故只错在注释结论（2026-11-30 因 PR #79 的 D-034 理由反查发现）
+  - 归属：主 AI；必审（改 `tools/teardown.sh` 注释）
 
 ## 三、设备侧隐患（P2）
 
