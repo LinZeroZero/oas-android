@@ -213,3 +213,18 @@
 - **性能/效果类**：**n≥3（建议 5）取中位数**，结论写「中位数 + 区间 + n」；单跑只能写「疑似」，不得写成结论（见 `DECISIONS.md` D-018）。
 - **引用外部结论必须带来源**（链接 / 文件名 + 行号）；**内部结论必须带仓库内证据路径**，不许只写「已实测」。
 - **outbox 单文件 ≤200 行**；超了按 §1/§2 分段写，一次不要写完一整篇（见 `AGENTS.md §3`）。
+
+## 14. 收工定序的机器判据
+
+真机实验收工按 `AGENTS §5` 执行，并以脚本为准：
+
+```sh
+sh tools/teardown.sh              # 真执行 + 逐项核账，末行必须是 TEARDOWN: PASS
+sh tools/teardown.sh --dry-run    # 只打印命令，末行 TEARDOWN: DRY-RUN，exit 2
+```
+
+- 末行 `TEARDOWN: PASS` 才算收工完成；`TEARDOWN: FAIL a,b,c` 会一次列出**全部**失败项。
+- `TEARDOWN: SKIP <原因>`（exit 3）= **当前环境拿不到 Android shell**（本仓终端是 Ubuntu proot，`su` 是 Ubuntu 的 `su`，`am`/`dumpsys`/`settings` 均不存在）。SKIP 既不是 PASS 也不是 FAIL，不可当作收工证据。
+- `SKIP: ringing-confirm` 是**已知人工项**（响铃要人耳确认）：不因此判 FAIL，但收工记录里必须写明人工确认过。
+- 步骤顺序：先 `kill -9` daemon、停应用，**最后**才核虚拟屏=0（VD 由 daemon 持有；`docs/HANDOFF.md` 收工段的口径就是「杀完再核」）。
+- 脚本不在 gate ⑨ 扫描面内（⑨ 只扫 `README.md` 与 `docs/*.md`），见 `docs/BACKLOG.md` 的 BG-53。
