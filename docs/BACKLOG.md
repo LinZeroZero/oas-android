@@ -65,6 +65,8 @@
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
+- [ ] **BG-55 `tools/pr.sh` 不校验「审查 PASS」→ CI 绿 + 有签发就能合**：服务端 `required_pull_request_reviews=null`，`ready`/`merge` 只校 CI 与 `--expect-head`；`REVIEW: APPROVE @<sha>` 机制属 D-037 规则单，落地后须在本脚本补一道校验（用户 2026-11-30 裁定：先维持现状，此项作为 D-037 的前置依赖）
+  - 归属：主 AI；必审（改 `tools/pr.sh` + `docs/WORKFLOW.md`）
 
 ## 三、设备侧隐患（P2）
 
