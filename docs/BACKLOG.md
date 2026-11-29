@@ -60,6 +60,10 @@
 - [ ] **BG-53 gate ⑨ 给不出「顶层目录被删」的反面证据**：白名单只认 `app|docs|poc|tools|vendor|patches|gradle|dist|build` 前缀且须带扩展名，`skills/` 这类顶层目录不在内；且只扫 `README.md` + `docs/**/*.md`，不扫 `AGENTS.md`/`PROGRESS.md`/`CHANGELOG.md` → 删掉一个顶层目录后 ⑨ 照样 PASS
   - 口径：删除类改动的安全证据一律用 `git grep -i <dirname> -- . ':!<dirname>'` 计数 = 0，并在 commit 尾行留数（PR #84 即此法）
   - 归属：主 AI；必审（改 `tools/gate.sh`）
+  - 扩展（PR #82）：⑨ 只枚举 `README.md` + `docs/*.md`，⑤ 只扫 `.github/` 下代码类扩展名（不含 `.md`）→ `.github/**/*.md` 里新增的仓内引用（如 PR 模板里的 `tools/gate.sh`/`AGENTS.md`）同样永不校验
+- [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
+  - 方向：规则单（D-037）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
+  - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
 
 ## 三、设备侧隐患（P2）
 
