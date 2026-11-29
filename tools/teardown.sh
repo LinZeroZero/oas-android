@@ -28,6 +28,7 @@ TMP_PATTERN="/data/local/tmp/oas_*"
 SENTINEL="__SU_OK__"
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
+DIRECT=0          # 默认走 su；真执行时由前置检查改写
 FAILED=""
 SKIPPED=""
 fail() { case ",$FAILED," in *",$1,"*) ;; *) FAILED="${FAILED:+$FAILED,}$1" ;; esac; }
@@ -50,7 +51,6 @@ say() {
 }
 # 前置检查（仅真执行时生效；--dry-run 在任意环境都应可打印）：
 # 本仓终端是 Ubuntu proot，su 是 Ubuntu 的 su，am/dumpsys/settings 均不存在。
-DIRECT=0
 if [ "$DRY" = "0" ]; then
     if command -v dumpsys >/dev/null 2>&1; then
         DIRECT=1
@@ -157,7 +157,7 @@ else
     case "$KRC" in
         0)
             echo "  logcat pid=$(printf '%s' "$K" | tr '\n' ',')"
-            echo "pkill -f '$LOGCAT_PAT'"
+            echo "$ pkill -f '$LOGCAT_PAT'"
             run "pkill -f '$LOGCAT_PAT'"; prc=$?
             case "$prc" in 0|1) ;; *) fail "run-failed:pkill-logcat" ;; esac
             sleep 1
