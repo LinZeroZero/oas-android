@@ -57,6 +57,10 @@
 - [x] **BG-45 CI 提交规范差异**：CI 比本地 `gate.sh` 多一条 Conventional Commits 检查。**已治本**（`fix/gate-no-merges`：`git rev-list --no-merges`，按对象类型豁免 merge —— 同时堵住「`Merge …` 开头的普通提交可绕过」的反向漏洞）；`WORKFLOW §3` 描述已同步（2026-11-25）
 - [x] **BG-46 draft PR 转正通道**：REST `PATCH draft:false` 返回 200 但静默不生效；须 GraphQL `markPullRequestReadyForReview`（用 `node_id`）；已落 `docs/WORKFLOW.md §5`（2026-11-25）
 - [x] **BG-47 AGENTS 余量告急**：46 行 / 5,057 B（上限 50 / 5,120，仅余 63 B）；任何新增前必须先删一条（D-015）；「杀自起后台进程」自查命令已补（`pgrep -f 'logcat -s'`）；余量重算：`wc -l -c AGENTS.md` 现查
+- [ ] **BG-53 gate ⑨ 给不出「顶层目录被删」的反面证据**：白名单只认 `app|docs|poc|tools|vendor|patches|gradle|dist|build` 前缀且须带扩展名，`skills/` 这类顶层目录不在内；且只扫 `README.md` + `docs/**/*.md`，不扫 `AGENTS.md`/`PROGRESS.md`/`CHANGELOG.md` → 删掉一个顶层目录后 ⑨ 照样 PASS
+  - 口径：删除类改动的安全证据一律用 `git grep -i <dirname> -- . ':!<dirname>'` 计数 = 0，并在 commit 尾行留数（PR #84 即此法）
+  - 归属：主 AI；必审（改 `tools/gate.sh`）
+
 ## 三、设备侧隐患（P2）
 
 - [ ] **BG-06 `screen_off_timeout=1800000`（30 分钟）疑似被改坏未还原**
