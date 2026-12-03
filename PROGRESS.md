@@ -1,6 +1,6 @@
 # PROGRESS.md — 位置（干到哪了、下次从哪接）
 
-> 更新时间：**2026-11-26 16:52** ｜ **上限 40 行**：只写「现在」，历史交 `git log`。
+> 更新时间：**2026-11-30 06:10** ｜ **上限 40 行**：只写「现在」，历史交 `git log`。
 
 ## 当前
 - `main` = 最新合并提交（要具体 sha 就 `git log --oneline -1`；本文件不记，见 D-013）；本地与远端都只剩 `main`；`git status` 干净
@@ -21,7 +21,7 @@
 
 ## 下一步（按序做）
 1. **真实阴阳师截图复验 OCR**（中文/描边/复杂背景；需占机 + 用户给时点）
-2. **BG-42 OCR 提速定标**（n≥5 取中位数；`FloatBuffer` 直传列第一优先，另测 release 构建/预热）
+2. **BG-42**：det 4 s＝算子计算（像素线性，证据见 `docs/evidence/`）；下一步降 `limit_side`/ROI
 3. **BG-41 det**：Full/Quantity ~58 对象可用（两条路：纯 numpy unclip / 矩形框近似）
 4. **`module/device` 烟测**（放开 exclude + 摘 `platform2`/`scrcpy`，需用户给时点）｜ gate 已扩到 12 项（BG-38/37 已落）
 
