@@ -39,3 +39,25 @@ iter3 ms=4409.2  seg{pre 6.7, marshal 18.4, run 4144.4, unmarshal 0.1, post 2.3}
 ## 7. 收工定序核账（AGENTS §5）
 - app `force-stop`；`/sdcard/oas_c.txt`、`/data/local/tmp/oas_c.apk` 已删
 - `user_rotation=0`、`accelerometer_rotation=0`；app/game 进程 none；前台 = Operit
+## 复现（2026-12-03 19:38，APK 内自检探针，n=1）
+
+在 `./gradlew :app:assembleDebug` 产物装到真机（`pm install -r`）后，从自检页触发一次 `det_probe`，日志 tag `OAS_DET`：
+
+```json
+{"ok": true, "n": 2, "ms": 3964.7,
+ "seg": {"pre": 7.3, "marshal": 17.6, "run": 3735.3, "unmarshal": 0.1, "post": 2.3, "det_in": "608x256", "boxes": 2, "rec": 186.9},
+ "tiny": {"ms": 26.2, "seg": {"pre": 0.3, "marshal": 0.1, "run": 25.4, "unmarshal": 0.0, "post": 0.1, "det_in": "32x32", "boxes": 0}},
+ "items": [{"text": "HELLO23", "score": 0.8191}, {"text": " AS OCRTEST", "score": 0.7791}]}
+```
+
+| 量 | 本次（12-03） | 原证据（11-28，n=3 中位） |
+|---|---|---|
+| `run` | **3,735.3 ms** | 4,023 ms |
+| `tiny.run` | **25.4 ms** | 31.3 ms |
+| 像素比 | 608×256 ÷ 32×32 = **152×** | 同 |
+| 耗时比 | 3,735.3 ÷ 25.4 = **147×** | ≈129× |
+
+→ 两次独立测量都给出「耗时随像素线性」⇒ **`run` 段是算子计算**这一结论可复现（编组 `marshal 17.6 ms`、`unmarshal 0.1 ms` 仍可忽略）。
+
+> ⚠ 按 **D-018**：本次 **n=1**，只作方向参考、不写成结论；结论仍以 11-28 的 n=3 中位数为准。
+> 设备钟：`12-03 19:38`（日志时间戳）；APK 69,240,736 B / md5 `7fb232510a0bcf09db5a19dcbdef01ab`。
