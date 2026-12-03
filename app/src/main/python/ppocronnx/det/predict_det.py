@@ -128,6 +128,10 @@ class TextDetector(object):
         flat_list = flat.tolist()                      # 纯 Python list；跨语言编组发生在下一行 runDet 内
         if timing is not None:
             timing["marshal"] = (time.perf_counter() - _t1) * 1000.0
+            # 输入侧跨语言编组：同一个 list 传给只返回长度的 Kotlin 方法，单独计时
+            _c0 = time.perf_counter()
+            _runtime().convertOnly(flat_list)
+            timing["convert"] = (time.perf_counter() - _c0) * 1000.0
             _t2 = time.perf_counter()
         raw = _runtime().runDet(flat_list, 3, nh, nw)    # Kotlin: FloatArray, c, h, w
         if timing is not None:

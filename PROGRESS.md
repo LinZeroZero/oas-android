@@ -21,7 +21,7 @@
 
 ## 下一步（按序做）
 1. **真实阴阳师截图复验 OCR**（中文/描边/复杂背景；需占机 + 用户给时点）
-2. **BG-42**：det 4 s＝算子计算（像素线性，证据见 `docs/evidence/`）；下一步降 `limit_side`/ROI
+2. **BG-42**：det 4 s 主因＝list→FloatArray 转换（≈18 µs/元素，n=2）；下一步直接内存/FloatBuffer
 3. **BG-41 det**：Full/Quantity ~58 对象可用（两条路：纯 numpy unclip / 矩形框近似）
 4. **`module/device` 烟测**（放开 exclude + 摘 `platform2`/`scrcpy`，需用户给时点）｜ gate 已扩到 12 项（BG-38/37 已落）
 
