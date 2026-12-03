@@ -132,13 +132,16 @@
 
 **批准钉在 commit 上（取代「审几轮」）**
 - 结论必须带 sha：`REVIEW: APPROVE @<40 位 head sha>`。被审的是**那个 sha**，不是“这个 PR”。
+- **载体 = PR 评论**（`gh pr comment <n> --body-file`），结论必须在评论**首行**；`/tmp/outbox/*.md` 仅供审查方交接，不作证据（临时目录会清）。
 - **失效**：diff 一变即作废（追加提交 / rebase / 点 Update branch / 分支合入新 main），须重新出结论。**只改 PR 正文或评论、diff 不变 → 批准仍有效。**
 - **合并三条件**：① `headRefOid` 上有 `REVIEW: APPROVE @` 同一 sha；② `static-gate` 绿且分支已最新（main `strict=true`）；③ 用户签发。
 - **不设「连续 N 轮干净」门槛**：轮次可被拆提交刷；D-025 的「每 PR 最多 3 轮」仅作**成本上限**，不当质量判据。
-- **机器判据**：`tools/pr.sh merge <n> --expect-head <sha> --signoff '<签发原话>'` —— sha 不符即 `PR: FAIL head-mismatch`；缺 `--signoff` 原话即拒。
+- **D-025 其余仍生效**：复审只看增量 diff、轮次计数。
+- **机器判据**（`tools/pr.sh merge` 三道闸）：① `--expect-head` 与 `headRefOid` 不符 → `PR: FAIL head-mismatch`；② PR 评论里找不到 `REVIEW: APPROVE @<expect-head>` → `PR: FAIL no-approve`；③ 缺 `--signoff '<签发原话>'` → 拒。并带 `--match-head-commit` 交服务端原子校验。
 
 **🟢/nit 的例外（`nits=ok`）**
-- 🟢/nit 改动可自行处理后直接合并，**但必须有授权**：审查方在 APPROVE 时带 `nits=ok`；**未带即视为需复核**，作者不得自判“这条是 nit”。
+- 🟢/nit 改动可自行处理，**但仍须对新的 head sha 重新出 `REVIEW: APPROVE @<新 sha>`**：`nits=ok` **只免「重跑 8 项检查表」**，不免 sha 绑定（否则与上一节「diff 变即作废」直接矛盾、永远合不了）。
+- **未带 `nits=ok` 即视为需复核**，作者不得自判“这条是 nit”。
 - **nit 边界**：只动注释 / 文案 / 格式 / 链接，**不碰可执行语句与任何可验证断言**；越界即升 🟡，重新送审。
 - **登记**：每次因 nit 产生的推送，在 PR 评论追加 `NITS: <摘要> | 授权 sha=<带 nits=ok 的 APPROVE 对应 sha> | 门禁=GATE: PASS`。
 
@@ -218,10 +221,10 @@
 
 **强制力排序：服务端 CI > 本地 pre-push hook > 人的自律**。
 
-- 为什么不要 required approvals：GitHub 官方明确「PR 作者不能批准自己的 PR」，
-  单人项目开这个必死锁。Martin Fowler 站的 Ship/Show/Ask 也明确反对把“评审批准”
+- 为什么不要 required approvals：GitHub 官方明确「PR 作者不能批准自己的 PR」——https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/reviewing-proposed-changes-in-a-pull-request （Submitting your review 节），
+  单人项目开这个必死锁。Martin Fowler 的 Ship/Show/Ask（https://martinfowler.com/articles/ship-show-ask.html）也明确反对把“评审批准”
   当合并前提，并把“每个 PR 都要 2 个 reviewer”列为缺乏信任的信号。
-- **但「不设 required approvals」≠「评审不阻塞」**：GitHub 原生的“diff 变则批准失效”机制在单账号下用不了，且原生 `Request changes` 在未开必需评审时**纯属提示、拦不住合并**（Docs 同页）；必须由 §5 的 `REVIEW: APPROVE @<sha>` + `tools/pr.sh merge --expect-head` 校验**等价实现**——要保的性质只有一条：**合进去的字节 = 被批准的字节**。
+- **但「不设 required approvals」≠「评审不阻塞」**：GitHub 原生的“diff 变则批准失效”机制在单账号下用不了，且原生 `Request changes` 在未开必需评审时**纯属提示、拦不住合并**（同上 Docs 页）；必须由 §5 的 `REVIEW: APPROVE @<sha>` + `tools/pr.sh merge --expect-head` 校验**等价实现**——要保的性质只有一条：**合进去的字节 = 被批准的字节**。
 - 黄灯必须落 `docs/BACKLOG.md`，否则等于没评（与 §5 同口径）。
 - 本地 hook：`.githooks/pre-push`（进仓库）+ `git config core.hooksPath .githooks`。
   新 clone 要跑一次这条 config；它是护栏不是锁，可 `--no-verify` 绕过。

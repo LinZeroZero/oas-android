@@ -47,6 +47,15 @@ act() {
 }
 
 # CI 闸：非绿即拒（取不到也算拒）
+# 批准校验：PR 评论里必须有一条以 REVIEW: APPROVE @<sha> 开头且 sha 匹配（WORKFLOW §5 合并三条件①）
+has_approve() {
+    n="$1"; sha="$2"
+    bodies=$(gh pr view "$n" --json comments --jq '.comments[].body' 2>/dev/null) \
+        || { echo "  approve: <fetch-failed>"; return 2; }
+    printf '%s\n' "$bodies" | grep -q "^REVIEW: APPROVE @${sha}$" 2>/dev/null || \
+    printf '%s\n' "$bodies" | grep -q "REVIEW: APPROVE @${sha}" 2>/dev/null
+}
+
 checks_gate() {
     n="$1"; cnt=$(gh pr checks "$n" --json name,state \
         --jq '[.[]|select(.state!="SUCCESS" and .state!="NEUTRAL" and .state!="SKIPPED")]|length' 2>/dev/null) \
@@ -122,7 +131,7 @@ PY
 cmd_ready() {
     n="${1:-}"; [ -n "$n" ] || { echo "PR: FAIL 缺 PR 号"; exit 1; }
     have_gh || { echo "PR: FAIL ready 需要 gh"; exit 1; }
-    if [ "$DRYRUN" = "1" ]; then echo "[dry] 未校验 CI（dry-run 跳过 checks_gate）"; else checks_gate "$n" || exit 1; fi
+    if [ "$DRYRUN" = "1" ]; then echo "[dry] 未校验 CI（dry-run 跳过）"; else checks_gate "$n" || exit 1; fi
     act gh pr ready "$n" || fail "gh-ready"
 }
 
@@ -144,7 +153,14 @@ cmd_merge() {
         echo "PR: FAIL head-mismatch（当前 $cur ≠ 期望 $expect）——push 过就得重新评审"
         exit 1
     fi
-    if [ "$DRYRUN" = "1" ]; then echo "[dry] 未校验 CI（dry-run 跳过 checks_gate）"; else checks_gate "$n" || exit 1; fi
+    if [ "$DRYRUN" = "1" ]; then
+        echo "[dry] 未校验 CI / 未校验 REVIEW 评论（dry-run 跳过）"
+    else
+        has_approve "$n" "$expect"; arc=$?
+        if [ "$arc" = "2" ]; then echo "PR: FAIL no-approve-check（取不到 PR 评论）"; exit 1; fi
+        if [ "$arc" != "0" ]; then echo "PR: FAIL no-approve（PR 评论里没有 REVIEW: APPROVE @$expect；见 WORKFLOW §5）"; exit 1; fi
+        checks_gate "$n" || exit 1
+    fi
     branch=$(gh pr view "$n" --json headRefName --jq .headRefName) || { echo "PR: FAIL 取分支名失败"; exit 1; }
     if [ "$DRYRUN" = "1" ]; then
         echo "[dry] gh pr merge $n --squash --delete-branch --match-head-commit $expect --body 'signoff: $signoff_text'"
