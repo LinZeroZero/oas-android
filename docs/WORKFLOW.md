@@ -53,11 +53,11 @@
 
 **交接期间的禁令**：换棒过程中不允许两个会话同时在同一个工作区操作 git；主 AI 在写手持有分支期间不切分支、不改代码目录。
 
-**四眼原则（4-eyes）**：主 AI 写完不自审（唯一执行位）——由 D 按 §5 检查表独立出 PASS/FAIL，主 AI 只执行「按意见合并或打回」。
+**四眼原则（4-eyes）**：主 AI 写完不自审（唯一执行位）——由 D 按 §5 检查表独立出 APPROVE / REQUEST_CHANGES（旧称 PASS/FAIL），主 AI 只执行「按结论合并或打回」。
 
 ## 2. 分支模型（与「合并 ≠ 发布」）
 
-> **评审顺序（C 模式，D-029）**：改完 → 开 **draft PR** → CI + 审查位出 PASS → 转正式 PR → 用户签发 → squash 合并。未 PASS 不转正式、不合 main。
+> **评审顺序（C 模式，D-029）**：改完 → 开 **draft PR** → CI + 审查位出 **APPROVE（钉在 head sha）** → 转正式 PR → 用户签发 → squash 合并。未 APPROVE 不转正式、不合 main。
 
 - `main` = **trunk（持续集成主线）**：必须始终可构建、`static-gate` 绿。
   **合进来 ≠ 发布**；验收状态看 tag。
@@ -101,10 +101,11 @@
 
 **判定**：合并门禁不过 → 不许合入 main；发布门禁不过 → 只能打 `-bN` 预发布 tag，不许打正式版。
 
-## 5. 评审方式（审查位出 PASS/CHANGES，主 AI 签发）
+## 5. 评审方式（审查位出 APPROVE / REQUEST_CHANGES，主 AI 只执行）
 
-**执行人**：审查位执行本检查表；主 AI 只按结论行动，不自评。
+**执行人**：审查位执行本检查表；主 AI 只按结论行动，不自评、不自批。
 **锚点**：用 tag 或明确 sha，不用 `main...HEAD`（分支可能从同一提交切出，diff 会空）。
+**术语**：`PASS` ≡ `APPROVE`、`CHANGES` ≡ `REQUEST_CHANGES`、`FAIL` ≡ `REQUEST_CHANGES`（AGENTS §1 沿用旧词，只此一处兼容）。
 
 **固定检查表（逐条给 ✅/⚠ + 命令与输出；缺项视为未审）**
 1. 范围：`git diff <锚点>..HEAD --stat` 与派单声明范围一致，无范围外改动
@@ -116,10 +117,40 @@
 7. 越线：未碰不该碰的；未把 sha/PR 号写死进 PROGRESS（D-013/D-017）；只读位未动仓库（D-024）
 8. 复活检查：未把已删/已废弃之物当现存来写（文件、包、分支、岗位）
 
-**技能类文件的落点**：本仓不存技能副本——权威版在用户独立维护的技能仓库（不在本仓内）；平台侧安装目录 `/sdcard/Download/Operit/skills/<name>/SKILL.md`；仓内副本必与权威版分叉且判据更弱，确需仓内版本时先落 `DECISIONS.md` 条目。
+**结论三态（对齐 GitHub 原生语义，出处 §11）**
 
-**结论**：1–8 全 ✅ = PASS；任一 ⚠ = CHANGES（须给「哪个文件、改成什么」）
-**通过才**：主 AI 签发 → squash 合并（`merge_method=squash`）→ 打 tag
+| 结论 | 何时给 | 阻断合并 |
+|---|---|---|
+| `APPROVE` | 1–8 全 ✅；可同时附黄灯 | 否 |
+| `REQUEST_CHANGES` | 有任一条红灯，或红区内有未核项 | **是** |
+| `COMMENT` | 只提问/补充，不下结论 | 否（但不算审过） |
+
+**红 / 黄分档（每条 finding 必须标）**
+- 🔴 红 = `issue (blocking)`：会导出错误结论、越线、不可逆损失，或使本单目标不成立 → 改完**必须重新送审**
+- 🟡 黄 = `issue (non-blocking)` / `nitpick` / `note`：不阻断；二选一：① 当轮改（diff 变 → 须重审）② 不改但**必须**落一条 `docs/BACKLOG.md`
+- **硬性**：黄灯条目必须带 `BG-xx` 编号 + 关闭依据占位；**主 AI 合 PR 时逐条对号**，缺一条 → 不许合
+
+**批准钉在 commit 上（取代「审几轮」）**
+- 结论必须带 sha：`REVIEW: APPROVE @<40 位 head sha>`。被审的是**那个 sha**，不是“这个 PR”。
+- **失效**：diff 一变即作废（追加提交 / rebase / 点 Update branch / 分支合入新 main），须重新出结论。**只改 PR 正文或评论、diff 不变 → 批准仍有效。**
+- **合并三条件**：① `headRefOid` 上有 `REVIEW: APPROVE @` 同一 sha；② `static-gate` 绿且分支已最新（main `strict=true`）；③ 用户签发。
+- **不设「连续 N 轮干净」门槛**：轮次可被拆提交刷；D-025 的「每 PR 最多 3 轮」仅作**成本上限**，不当质量判据。
+- **机器判据**：`tools/pr.sh merge <n> --expect-head <sha> --signoff '<签发原话>'` —— sha 不符即 `PR: FAIL head-mismatch`；缺 `--signoff` 原话即拒。
+
+**🟢/nit 的例外（`nits=ok`）**
+- 🟢/nit 改动可自行处理后直接合并，**但必须有授权**：审查方在 APPROVE 时带 `nits=ok`；**未带即视为需复核**，作者不得自判“这条是 nit”。
+- **nit 边界**：只动注释 / 文案 / 格式 / 链接，**不碰可执行语句与任何可验证断言**；越界即升 🟡，重新送审。
+- **登记**：每次因 nit 产生的推送，在 PR 评论追加 `NITS: <摘要> | 授权 sha=<带 nits=ok 的 APPROVE 对应 sha> | 门禁=GATE: PASS`。
+
+**`目的` 冻结（送审材料）**
+- `目的` 首轮定稿后**逐字冻结**，跨轮复用；范围变化写进正文「改了什么 / 处置」，**不动 `目的`**。
+- **权威方向**：首轮材料的 `目的` 是唯一权威，PR 正文**粘贴**它（不反向从正文推导）。
+- `目的` 只写动机：**不描述范围、不含数字**（数字会变，动机不该变）；摘要交给 PR 标题。
+- 判据：审查位比对上一轮 `目的`，不一致即可开 🟡（疑似偷换范围）。
+
+**改结论后必做**：`git grep -n '<旧短语>'` 扫全仓，确认没有别处仍在断言旧结论（本仓已两次踩「修点不修面」：`HANDOFF:19`、交接包 §0/§6）。
+
+**通过才**：主 AI 转正式 → **用户签发** → 主 AI squash 合并（`merge_method=squash`）→ 打 tag
 **draft → 正式**：REST `PATCH /pulls/<n>` 传 `{"draft": false}` 会**返回 200 但静默不生效**；必须用 GraphQL `markPullRequestReadyForReview(input:{pullRequestId:<node_id>})`。
 **不通过**：只给意见，不动分支
 
@@ -170,7 +201,7 @@
 1. 主 AI 从最新已验证 tag 切分支：`git checkout -b feat/<主题> <tag>`，记录当前分支名
 2. 主 AI 小步实现 + 小步 commit（每次 commit 前跑一次 assembleDebug）
 3. 门禁：需要时跑 cv_selftest 32/32 与四段 4/4，结果写 `docs/evidence/`
-4. D 按 tag 做 diff 评审、出 PASS/FAIL（只看增量）；主 AI 只验收结论、签发合并
+4. D 按 tag 做 diff 评审、出 APPROVE / REQUEST_CHANGES（只看增量；获批都钉在 sha 上）；主 AI 只验收结论、签发合并
 5. 通过 → **squash 合并**进 main（API `merge_method=squash`） → 打 tag → 改 `docs/HANDOFF.md` 结论
 6. 不通过 → 留在 feat 分支继续修，历史不污染 main
 
@@ -183,16 +214,15 @@
 | main 分支保护 | requires status check **`static-gate`**（strict：分支必须最新） |
 | 强制 push / 删分支 | 均禁止 |
 | 管理员豁免 | **无**（enforce_admins=true，主 AI 也绕不过去） |
-| 评审要求 | **不设 required approvals**（单账号永远无法自审，见下） |
+| 评审要求 | **不设 required approvals**；阻断改由 §5 的 `REVIEW: APPROVE @<sha>` 机制等价实现 |
 
 **强制力排序：服务端 CI > 本地 pre-push hook > 人的自律**。
 
 - 为什么不要 required approvals：GitHub 官方明确「PR 作者不能批准自己的 PR」，
   单人项目开这个必死锁。Martin Fowler 站的 Ship/Show/Ask 也明确反对把“评审批准”
   当合并前提，并把“每个 PR 都要 2 个 reviewer”列为缺乏信任的信号。
-- 所以本项目的评审是**建议性（Show 模式）**：CI 绿即可自合并；
-  D 的 `REVIEW: PASS/FAIL` 写进 PR 评论或 `docs/reviews/`，**不阻塞合并**，
-  但 FAIL 必须开一条 `docs/BACKLOG.md` 条目——否则等于没评。
+- **但「不设 required approvals」≠「评审不阻塞」**：GitHub 原生的“diff 变则批准失效”机制在单账号下用不了，且原生 `Request changes` 在未开必需评审时**纯属提示、拦不住合并**（Docs 同页）；必须由 §5 的 `REVIEW: APPROVE @<sha>` + `tools/pr.sh merge --expect-head` 校验**等价实现**——要保的性质只有一条：**合进去的字节 = 被批准的字节**。
+- 黄灯必须落 `docs/BACKLOG.md`，否则等于没评（与 §5 同口径）。
 - 本地 hook：`.githooks/pre-push`（进仓库）+ `git config core.hooksPath .githooks`。
   新 clone 要跑一次这条 config；它是护栏不是锁，可 `--no-verify` 绕过。
 - 密钥纪律：PAT / 私钥绝不入库；`.gitignore` 已含 `.netrc`、`*.token`、`*.pem`、`*_rsa`。
