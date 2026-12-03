@@ -139,6 +139,13 @@ object OcrRuntime {
         }
     }
 
+    /**
+     * 只测「Python list -> FloatArray」这次跨语言编组：收下数组后立即返回，不进 ORT。
+     * 用于把 run 段里的「编组」与「算子」拆开（BG-42 定标）。
+     */
+    @JvmStatic
+    fun convertOnly(input: FloatArray): Int = input.size
+
     /** det 是否就绪（rec 可用但 det 不可用时，detect_and_ocr 会抛带原因的异常） */
     @JvmStatic
     fun isDetReady(): Boolean = detSession != null
