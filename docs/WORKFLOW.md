@@ -133,12 +133,16 @@
 **批准钉在 commit 上（取代「审几轮」）**
 - 结论必须带 sha：`REVIEW: APPROVE @<40 位 head sha>`。被审的是**那个 sha**，不是“这个 PR”。
 - **载体 = PR 评论**（`gh pr comment <n> --body-file`），结论必须在评论**首行**；`/tmp/outbox/*.md` 仅供审查方交接，不作证据（临时目录会清）。
+  - **canonical 首行**：只写标记本身——`REVIEW: APPROVE @<40 位 sha>`，要免重跑检查表时加后缀 ` nits=ok`；其余内容从第 2 行写起。首行附任何其他文字（`— 3 项🟢`、`已作废`）都会被精确匹配拒掉。
+  - `tools/pr.sh` 只在**首行以 `REVIEW:` 开头**的评论里取最新一条：闲聊（主 AI 回「收到」）不会顶掉批准；**撤回必须写成 `REVIEW: REQUEST_CHANGES @<sha>`** 才算数。
 - **防伪边界（如实）**：本机制保证「**合进去的字节 = 被批准的字节**」与「批准文本存在」；**不防同账号伪造**（同 token 同账号，GitHub 也分不出谁贴的）——那一条靠 D-004/§1 角色纪律，不靠本机制。
 - **失效**：diff 一变即作废（追加提交 / rebase / 点 Update branch / 分支合入新 main），须重新出结论。**只改 PR 正文或评论、diff 不变 → 批准仍有效。**
-- **合并三条件**：① `headRefOid` 上有 `REVIEW: APPROVE @` 同一 sha；② `static-gate` 绿且分支已最新（main `strict=true`）；③ 用户签发。
+  - **纯 rebase 只省重跑、不省重出**：sha 变了就必须重出结论（保住「合的字节 = 批准的字节」）；但若 `git diff <旧 sha> <新 sha> -- <本单涉及文件>` 为空（增量为空，例如只因 main 前进而 rebase），审查位可免重跑 8 项，直接出 `REVIEW: APPROVE @<新 sha> nits=ok` 并在第 2 行注明「增量为空」。
+  - 判据是**那个 diff 为空**，不是「作者说这是 rebase」；作者申报不算依据，审查位自己跑。
+- **合并三条件**：① 最新一条首行以 `REVIEW:` 开头的评论恰为 `REVIEW: APPROVE @<headRefOid>`（可带 ` nits=ok`）；② `static-gate` 绿且分支已最新（main `strict=true`）；③ 用户签发。
 - **不设「连续 N 轮干净」门槛**：轮次可被拆提交刷；D-025 的「每 PR 最多 3 轮」仅作**成本上限**，不当质量判据。
 - **D-025 其余仍生效**：复审只看增量 diff、轮次计数。
-- **机器判据**（`tools/pr.sh merge` 三道闸）：① `--expect-head` 与 `headRefOid` 不符 → `PR: FAIL head-mismatch`；② PR 评论里找不到 `REVIEW: APPROVE @<expect-head>` → `PR: FAIL no-approve`；③ 缺 `--signoff '<签发原话>'` → 拒。并带 `--match-head-commit` 交服务端原子校验。
+- **机器判据**（`tools/pr.sh merge` 三道闸）：① `--expect-head` 与 `headRefOid` 不符 → `PR: FAIL head-mismatch`；② PR 评论里找不到 `REVIEW: APPROVE @<expect-head>` → `PR: FAIL no-approve`；③ 缺 `--signoff '<签发原话>'` → 拒。并带 `--match-head-commit` 交服务端原子校验。回归用例：`bash tools/test_approve.sh`（11 例，桩把 JSON 真喂给 jq；缺 jq 打印 SKIP）。
 
 **🟢/nit 的例外（`nits=ok`）**
 - 🟢/nit 改动可自行处理，**但仍须对新的 head sha 重新出 `REVIEW: APPROVE @<新 sha>`**：`nits=ok` **只免「重跑 8 项检查表」**，不免 sha 绑定（否则与上一节「diff 变即作废」直接矛盾、永远合不了）。
