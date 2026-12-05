@@ -9,9 +9,9 @@
 - `server.jar` = **29,253 B**（未重打，md5 `a7830c84…`）
 - 最近合并：**现查 `git log --oneline -3`**（本文件不写 PR 号/sha，见 D-013、D-017）
 - 可分发 APK：`app/build/outputs/apk/debug/app-debug.apk`（字节以 `ls -l` 为准）；`dist/` 两个包是旧的，未更新
-- **L2 烟测**：`vendor/oas` 作额外 Python 源根并**排除 `tasks/**` 等**（APK 105.9MB→64.8MB）；`module/base` 子集探针 `smoke_base()` 在机内 **ok=8/fail=0**（仅依赖 `rich`）已知风险：`module/device/**` 已 exclude（下轮烟测前须放开）；`module/config/**` 随包但依赖 pydantic 不可用
-- **BG-40 OCR 已在 APK 内跑通（rec）**：真机 `text="123" score=0.9958`、**174.4ms**（proot 67ms，慢 2.6×）（n=1 不作结论）；⚠ Full/Quantity 待解禁 `module/ocr/**`；Single 系 rec 未命中→fallback det 抛异常；修掉 3 个真机 bug（`20261125-0832`）；**BG-41 det 已真机跑通（合成图 n=2 框，首跑 4.1s）**
-- **`Device.startApp()` 已改 `am start -n` + 轮询 `pidof`**（不用 `-W` 避免长持锁）；**真机已验证**（2026-11-25）：`am start` 后 rotation 0→0，`monkey` 后 0→1（证据 `docs/evidence/20261125-0617-monkey-vs-amstart-rotation-真机对照.md`）（`monkey` 仅测试用；因果见 `docs/evidence/20261125-0530-monkey-rotation-未定因.md`）
+- **L2 烟测**：`vendor/oas` 作额外 Python 源根并**排除 `tasks/**` 等**；`module/base` 子集探针 `smoke_base()` 在机内 **ok=8/fail=0**（仅依赖 `rich`）`module/device/**` 已解禁：33 模块仅 **4 可 import**（缺 adbutils/pydantic/u2，多属用不到的后端），但 `method/android_impl` 可用（虚拟屏截图+定向点击，证据 `20261206-0052`）；`module/config/**` 缺 pydantic
+- **BG-40 OCR 已在 APK 内跑通（rec）**：真机 `text="123" score=0.9958`、**174.4ms**（n=1 不作结论）；⚠ Full/Quantity 待解禁 `module/ocr/**`；Single 系 rec 未命中→fallback det 抛异常；修掉 3 个真机 bug（`20261125-0832`）；**BG-41 det 已真机跑通（合成图 n=2 框，首跑 4.1s）**
+- **`Device.startApp()` 已改 `am start -n` + 轮询 `pidof`**（不用 `-W` 避免长持锁）；**真机已验证**（2026-11-25）：`am start` 后 rotation 0→0，`monkey` 后 0→1（证据 `docs/evidence/20261125-0617-monkey-vs-amstart-rotation-真机对照.md`）（monkey 仅测试用；见 `docs/evidence/20261125-0530-monkey-rotation-未定因.md`）
 
 ## BG-34 结论（已结案；细节见 evidence）
 - motion **可投递**、仅 **key 需 focused window**（AOSP `:2313`）；⚠ **`frames` / 整帧 md5 都不能当点击判据**（静止画面仍有 ~1.2% 像素在动）——归因与阈值见 `docs/evidence/20261125-0433-BG-34-observable-criteria.md`

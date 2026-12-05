@@ -94,7 +94,7 @@
 
 - [ ] **BG-48 wheel 检查脚本（tools/ 下）+ CHAQUOPY 文档**：查依赖能否进 APK（cp313/arm64 有无轮子）；把 `import java.io` 不成立、`assets.open()` 是 Java 流、相对导入 beyond top-level、`module/ocr/**` 被 exclude 等坑写成文档。**触发**：下次因打包失败卡住时
   - 恢复说明：2026-11-27 立单（分支 `docs/backlog-5-todos`/`73c3b24`），**未开 PR 即换棒、从未进 main**；2026-12-06 从该分支找回原文字，编号保持 BG-48~52（补上编号空洞）
-- [ ] **BG-49 OAS 模块烟测脚本（tools/ 下）**：OAS `module/*` 逐个 import → 出「可跑 / 缺哪个包」矩阵，把"全功能跑在安卓端"变成可度量。**触发**：`module/device` 解禁前
+- [ ] **BG-49 OAS 模块烟测脚本（tools/ 下）**（**2026-12-06 已在 APK 内首跑**：探针落在 `android_entry.device_probe()` + 自检 `OAS_DEV`，未放 `tools/` —— 因为需要 Chaquopy 运行环境，宿主机脚本测不到打包效果；结果 33 模块**仅 4 可跑**，见 `docs/evidence/20261206-0052-BG-49-device-import-matrix.md`）：OAS `module/*` 逐个 import → 出「可跑 / 缺哪个包」矩阵，把"全功能跑在安卓端"变成可度量。**触发**：`module/device` 解禁前
 - [ ] **BG-50 真机诊断脚本（tools/ 下）**：流式 logcat 落盘、ANR/tombstone/meminfo/cpufreq、`perfetto`/`simpleperf` 采样（两者设备自带，已验证）。**触发**：下次要定位性能/崩溃时
 
 ## 三、设备侧隐患（P2）

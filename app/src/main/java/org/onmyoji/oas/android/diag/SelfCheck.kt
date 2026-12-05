@@ -57,6 +57,12 @@ object SelfCheck {
             } catch (t: Throwable) {
                 android.util.Log.e("OAS_DET", "det_probe failed: ${t.message}", t)
             }
+            // BG-49：module/device 逐模块 import 矩阵（只 import，不连设备）
+            try {
+                android.util.Log.i("OAS_DEV", PyRuntime.call("device_probe"))
+            } catch (t: Throwable) {
+                android.util.Log.e("OAS_DEV", "device_probe failed: ${t.message}", t)
+            }
             CheckItem("Python 运行时", CheckState.OK, hello)
         }.also(onItem)
     }

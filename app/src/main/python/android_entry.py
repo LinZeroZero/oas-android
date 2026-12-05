@@ -880,6 +880,81 @@ def _finish_selftest(cache, checks, info, perf, fatal):
     return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+def device_probe() -> str:
+    """BG-49：`module/device` 逐模块 import 矩阵（在 APK 内跑）。
+
+    只 `import_module`，**不实例化、不连设备、不发任何命令**；目的是把
+    「哪些文件在 Chaquopy 里能加载 / 卡在哪个第三方包」变成可核对的清单，
+    而不是靠猜（`adbutils`/`uiautomator2`/`cv2`/`lxml` 是已知嫌疑）。
+    """
+    try:
+        import importlib
+        import json
+
+        mods = [
+            "module.device.app_control",
+            "module.device.connection",
+            "module.device.connection_attr",
+            "module.device.control",
+            "module.device.desktop_device",
+            "module.device.device",
+            "module.device.emulator",
+            "module.device.env",
+            "module.device.handle",
+            "module.device.method.adb",
+            "module.device.method.android_impl",
+            "module.device.method.desktop_impl",
+            "module.device.method.droidcast",
+            "module.device.method.minitouch",
+            "module.device.method.nemu_ipc",
+            "module.device.method.scrcpy",
+            "module.device.method.scrcpy.const",
+            "module.device.method.scrcpy.control",
+            "module.device.method.scrcpy.core",
+            "module.device.method.scrcpy.options",
+            "module.device.method.scrcpy.scrcpy",
+            "module.device.method.uiautomator_2",
+            "module.device.method.utils",
+            "module.device.method.windows",
+            "module.device.method.windows_impl",
+            "module.device.pkg_resources",
+            "module.device.platform2",
+            "module.device.platform2.emulator_base",
+            "module.device.platform2.emulator_windows",
+            "module.device.platform2.platform_base",
+            "module.device.platform2.platform_windows",
+            "module.device.platform2.utils",
+            "module.device.screenshot",
+        ]
+        rows = []
+        missing = {}
+        for m in mods:
+            try:
+                importlib.import_module(m)
+                rows.append({"m": m.replace("module.device.", ""), "ok": True})
+            except BaseException as exc:  # noqa: BLE001 —— 一个模块炸不许中断整表
+                miss = getattr(exc, "name", None) or ""
+                if miss:
+                    missing[miss.split(".")[0]] = missing.get(miss.split(".")[0], 0) + 1
+                rows.append({
+                    "m": m.replace("module.device.", ""),
+                    "ok": False,
+                    "err": "%s: %s" % (type(exc).__name__, str(exc)[:70]),
+                    "missing": miss,
+                })
+        ok_n = sum(1 for r in rows if r["ok"])
+        return json.dumps({
+            "ok": True,
+            "total": len(rows),
+            "ok_n": ok_n,
+            "missing_top": dict(sorted(missing.items(), key=lambda kv: -kv[1])),
+            "rows": rows,
+        }, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},
+                          ensure_ascii=False)
+
+
 def det_probe() -> str:
     """BG-41 det 烟测：合成图 -> TextSystem.detect_and_ocr（det + 矩形近似 unclip + rec）。
 
