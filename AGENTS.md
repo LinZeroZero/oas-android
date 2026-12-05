@@ -7,11 +7,11 @@
 
 ## 1. 角色边界（谁都不能越位）
 - **执行位 = 主 AI**：仓库所有文件、`git commit/push`、开 PR、合并，全由主 AI 做；写完不自评。
-- **审查位 = 用户指定的唯一评审对话**（不写死 chat_id；换对话即换人）：只读命令、结论、`/tmp/outbox/*.md`；不得写仓库、`git add/commit/switch`、动设备。
+- **审查位 = 用户指定的唯一评审对话**（不写死 chat_id；换对话即换人）：只读命令、结论、`/tmp/outbox/*.md`（可 `gh pr comment` 发结论）；不得写仓库、`git add/commit/switch`、动设备。
 - **必审（改产物/门禁/规矩）**：`app/` `poc/` `tools/` `vendor/` `patches/` `.github/` `.githooks/` `dist/`、`gradle*` `*.gradle.kts` `setup_android_env.sh` 及任何构建产物；`AGENTS.md` `docs/WORKFLOW.md` `DECISIONS.md`。
 - **抽审（只描述状态/历史/证据）**：`PROGRESS.md` `docs/BACKLOG.md` `README.md` `CHANGELOG.md` `THIRD_PARTY_NOTICES.md` `.gitignore` `LICENSE` `docs/(HANDOFF.md|handoff/*|evidence/*|research/*|reviews/*|adr/*)`（类正则，非 glob）；不阻塞合并，但须 gate 机器判据（BG-38）+ 每 5 单全查一次。
 - **GitHub 操作走 `tools/pr.sh`**。
-- **顺序（C 模式）：改完 → 开 draft PR → CI + 审查位审 → PASS → 转正式 → 用户签发 → 合**；未 PASS 不得转正式、不得合入 main；**主 AI 不自评、不自批**。
+- **顺序（C 模式）：改完 → 开 draft PR → CI + 审查位审 → PASS（钉 head sha）→ 转正式 → 用户签发 → 合**；未 PASS 不得转正式、不得合入 main；**主 AI 不自评、不自批**。
 - **并发 ≤2**：主 AI + 1 个审查位（按当场 `free`/`loadavg` 复核）。
 
 ## 2. 技术硬约束（改了大概率连锁崩）

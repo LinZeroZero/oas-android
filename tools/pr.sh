@@ -47,6 +47,25 @@ act() {
 }
 
 # CI 闸：非绿即拒（取不到也算拒）
+# 批准校验（WORKFLOW §5 合并三条件①）：
+#   口径必须严：只看**每条评论的首行**、只在**首行以 `REVIEW:` 开头**的评论里取**最新一条**、
+#   精确匹配（允许 ` nits=ok` 后缀）。不能做“任意位置子串匹配”——那会让“上轮 APPROVE 已作废”
+#   “我没写过 APPROVE”这类评论也放行。
+#   也不能取「全部评论的最后一条」：批准之后任何闲聊都会顶掉最后一条，等于用一句“收到”作废批准。
+#   撤回请写成 `REVIEW: REQUEST_CHANGES @<sha>`（首行带 `REVIEW:`），仍会被这条规则拦下。
+LAST_REVIEW=""
+has_approve() {
+    local n="$1" sha="$2" last
+    last=$(gh pr view "$n" --json comments \
+        --jq '[.comments[].body | split("\n")[0] | select(startswith("REVIEW:"))] | last // ""' 2>/dev/null) \
+        || { echo "  approve: <fetch-failed>"; return 2; }
+    LAST_REVIEW="$last"   # 回显给调用方：区分「没批准」与「首行格式不对」
+    case "$last" in
+        "REVIEW: APPROVE @$sha"|"REVIEW: APPROVE @$sha nits=ok") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 checks_gate() {
     n="$1"; cnt=$(gh pr checks "$n" --json name,state \
         --jq '[.[]|select(.state!="SUCCESS" and .state!="NEUTRAL" and .state!="SKIPPED")]|length' 2>/dev/null) \
@@ -122,7 +141,15 @@ PY
 cmd_ready() {
     n="${1:-}"; [ -n "$n" ] || { echo "PR: FAIL 缺 PR 号"; exit 1; }
     have_gh || { echo "PR: FAIL ready 需要 gh"; exit 1; }
-    if [ "$DRYRUN" = "1" ]; then echo "[dry] 未校验 CI（dry-run 跳过 checks_gate）"; else checks_gate "$n" || exit 1; fi
+    if [ "$DRYRUN" = "1" ]; then
+        echo "[dry] 未校验 CI / 未校验 REVIEW 评论（dry-run 跳过）"
+    else
+        cur=$(gh pr view "$n" --json headRefOid --jq .headRefOid) || { echo "PR: FAIL 取 head sha 失败"; exit 1; }
+        has_approve "$n" "$cur"; arc=$?
+        if [ "$arc" = "2" ]; then echo "PR: FAIL no-approve-check（取不到 PR 评论）"; exit 1; fi
+        if [ "$arc" != "0" ]; then echo "PR: FAIL no-approve（最新一条 REVIEW 评论首行 = ${LAST_REVIEW:-<无 REVIEW 评论>}；期望 REVIEW: APPROVE @$cur；见 WORKFLOW §5）"; exit 1; fi
+        checks_gate "$n" || exit 1
+    fi
     act gh pr ready "$n" || fail "gh-ready"
 }
 
@@ -144,7 +171,14 @@ cmd_merge() {
         echo "PR: FAIL head-mismatch（当前 $cur ≠ 期望 $expect）——push 过就得重新评审"
         exit 1
     fi
-    if [ "$DRYRUN" = "1" ]; then echo "[dry] 未校验 CI（dry-run 跳过 checks_gate）"; else checks_gate "$n" || exit 1; fi
+    if [ "$DRYRUN" = "1" ]; then
+        echo "[dry] 未校验 CI / 未校验 REVIEW 评论（dry-run 跳过）"
+    else
+        has_approve "$n" "$expect"; arc=$?
+        if [ "$arc" = "2" ]; then echo "PR: FAIL no-approve-check（取不到 PR 评论）"; exit 1; fi
+        if [ "$arc" != "0" ]; then echo "PR: FAIL no-approve（最新一条 REVIEW 评论首行 = ${LAST_REVIEW:-<无 REVIEW 评论>}；期望 REVIEW: APPROVE @$expect；见 WORKFLOW §5）"; exit 1; fi
+        checks_gate "$n" || exit 1
+    fi
     branch=$(gh pr view "$n" --json headRefName --jq .headRefName) || { echo "PR: FAIL 取分支名失败"; exit 1; }
     if [ "$DRYRUN" = "1" ]; then
         echo "[dry] gh pr merge $n --squash --delete-branch --match-head-commit $expect --body 'signoff: $signoff_text'"
