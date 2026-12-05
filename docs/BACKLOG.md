@@ -92,6 +92,11 @@
   - 归属：主 AI；必审（改 `tools/pr.sh` + `AGENTS.md §1`）
   - 来源：合并 #88 时暴露
 
+- [ ] **BG-48 wheel 检查脚本（tools/ 下）+ CHAQUOPY 文档**：查依赖能否进 APK（cp313/arm64 有无轮子）；把 `import java.io` 不成立、`assets.open()` 是 Java 流、相对导入 beyond top-level、`module/ocr/**` 被 exclude 等坑写成文档。**触发**：下次因打包失败卡住时
+  - 恢复说明：2026-11-27 立单（分支 `docs/backlog-5-todos`/`73c3b24`），**未开 PR 即换棒、从未进 main**；2026-12-06 从该分支找回原文字，编号保持 BG-48~52（补上编号空洞）
+- [ ] **BG-49 OAS 模块烟测脚本（tools/ 下）**：OAS `module/*` 逐个 import → 出「可跑 / 缺哪个包」矩阵，把"全功能跑在安卓端"变成可度量。**触发**：`module/device` 解禁前
+- [ ] **BG-50 真机诊断脚本（tools/ 下）**：流式 logcat 落盘、ANR/tombstone/meminfo/cpufreq、`perfetto`/`simpleperf` 采样（两者设备自带，已验证）。**触发**：下次要定位性能/崩溃时
+
 ## 三、设备侧隐患（P2）
 
 - [ ] **BG-06 `screen_off_timeout=1800000`（30 分钟）疑似被改坏未还原**
@@ -237,6 +242,10 @@
   - **观测口径修正**：判「屏还在不在」不能直接拿 `dumpsys display | grep -c 'DisplayInfo{"oas"'` 跟 1 比 —— 运行期实测为 **2**（同一屏打印 `mBaseDisplayInfo` + `mOverrideDisplayInfo` 两行），**按 displayId 去重后才是 1**；清场后应为 0
   - **未开**：C-1（flags 重打 jar，**押后**且必须从头重做 —— 上一棒越线做过已整体回滚，未评审未合并）、C-3（预览与主屏共存，含与 BG-22 `setSurface(null)` 的冲突）
 - 归属：主 AI（立项/排期/验收）→ 写手（实现）→ D（评审）
+
+- [ ] **BG-51 本地模型可行性评估**：手机空闲内存仅 ~0.5 GB（1.5B Q4 需 ≥1.2 GB）；NPU 走 NNAPI 对 LLM 算子覆盖差、APU 需厂商栈。**触发/做法**：先用 OCR（CNN）开 `useNnapi` 测一次，再决定是否评估 LLM
+- [ ] **BG-52 OAS App UI 主题化（和风）+ 图标**：配色（墨底/朱红/金）、明朝体（开源思源宋体/霞鹜文楷）、自适应图标三套尺寸；**图标版权**：官方角色形象不可入库，走"描述性提示词生成原创 和风Q版"或本地 `.gitignore` 覆盖。**触发**：功能主线稳定后
+  - 恢复说明：2026-11-27 立单（分支 `docs/backlog-5-todos`/`73c3b24`），**未开 PR 即换棒、从未进 main**；2026-12-06 从该分支找回原文字，编号保持 BG-48~52（补上编号空洞）
 
 ## 八、L2 引擎接入（P0）
 
