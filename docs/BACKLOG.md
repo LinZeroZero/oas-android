@@ -65,10 +65,27 @@
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
-- [ ] **BG-55 `tools/pr.sh` 不校验「审查 PASS」→ CI 绿 + 有签发就能合**：服务端 `required_pull_request_reviews=null`，`ready`/`merge` 只校 CI 与 `--expect-head`；`REVIEW: APPROVE @<sha>` 机制属 D-037 规则单，落地后须在本脚本补一道校验（用户 2026-11-30 裁定：先维持现状，此项作为 D-037 的前置依赖）
+- [x] **BG-55 `tools/pr.sh` 不校验「审查 PASS」→ CI 绿 + 有签发就能合**：服务端 `required_pull_request_reviews=null`，`ready`/`merge` 只校 CI 与 `--expect-head`；`REVIEW: APPROVE @<sha>` 机制属 D-037 规则单，落地后须在本脚本补一道校验（用户 2026-11-30 裁定：先维持现状，此项作为 D-037 的前置依赖）
   - 归属：主 AI；必审（改 `tools/pr.sh` + `docs/WORKFLOW.md`）
+  - **已闭环（PR #86）**：`ready`/`merge` 加同一道闸——最新一条 `REVIEW:` 评论不是 `REVIEW: APPROVE @<headRefOid>` 则 `PR: FAIL no-approve`；回归 `bash tools/test_approve.sh`（11 例）
 - [ ] **BG-56 `tools/teardown.sh:18` 注释把 proot 的 rc 标成「真机实测 rc=2」**：设备（toybox 0.8.9）实测 `ls -d` 无匹配 rc=**1**，GNU coreutils 9.4 才是 2；⑧ 的 sentinel 逻辑不依赖该值，故只错在注释结论（2026-11-30 因 PR #79 的 D-034 理由反查发现）
   - 归属：主 AI；必审（改 `tools/teardown.sh` 注释）
+- [ ] **BG-57 `tools/test_approve.sh` 没被任何门禁调用**：11 例回归只能靠人记得跑——`gate.sh --static` 对它只做 `bash -n`，CI 也只跑 gate，`pr.sh` 再改而没人跑就会静默腐坏
+  - 方向：`gate.sh --static` 加一项（缺 `jq` 时打印 SKIP 计 PASS），或先挂到 `.githooks/pre-push`
+  - 归属：主 AI；必审（改 `tools/gate.sh` 或 `.githooks/`）
+  - 来源：PR #86 第 5 轮 💡#1
+- [ ] **BG-58 `nits=ok` 后缀一符两义**：①「🟢/nit 可自行处理后合并」（仍需对**新 sha** 重出 APPROVE）；②「纯 rebase 增量为空，免重跑 8 项」。机器只看后缀、分不出是哪种，读者也易误读为「空增量的批准顺带授权了 nit 改动」
+  - 方向：空增量改用独立后缀（如 ` rebased`）；或 §5 补一句「两种用途共用后缀，但都仍需对新 sha 重新 APPROVE」
+  - 归属：主 AI；必审（改 `docs/WORKFLOW.md` + `tools/pr.sh` 的 `case` + `tools/test_approve.sh` 用例）
+  - 来源：PR #86 第 5 轮 🟢#2
+- [ ] **BG-59 AGENTS 余量只剩 22 B**：实测 `48 / 5098 B`（上限 5120）；#86 为「可 `gh pr comment` 发结论」加了 35 B 而未腾位，下一条规则进来前必须先删（D-015）
+  - 方向：删一句已废历史腾等量空间（候选：会话名册里的旧棒次）
+  - 归属：主 AI；必审（改 `AGENTS.md`）
+  - 来源：PR #86 第 4 轮 🟢#4、第 5 轮 🟢#3
+- [ ] **BG-60 送审材料四行式未成文**：正确形状＝`请评审 PR` / `确切范围（GitHub compare）` / `目的` / `请使用 代码审查 技能审查`；仓内 `grep -rn '请评审\|确切范围'` = 0 命中，主 AI 只能凭记忆拿 `§5` 现拼，结果漏了 compare 链接与技能行、又塞进 §5 抄表与自判结论
+  - 方向：写进 `docs/WORKFLOW.md §5`（四行逐字模板 + 「材料形状不归作者裁量」）
+  - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
+  - 来源：2026-12-04 用户当场指正
 
 ## 三、设备侧隐患（P2）
 
