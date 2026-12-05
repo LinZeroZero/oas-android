@@ -86,6 +86,11 @@
   - 方向：写进 `docs/WORKFLOW.md §5`（四行逐字模板 + 「材料形状不归作者裁量」）
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
   - 来源：2026-12-04 用户当场指正
+- [ ] **BG-61 `pr.sh` 的 approve 闸没有「抽审免 APPROVE」通道，与 `AGENTS §1` 直接冲突**：§1 写抽审（`PROGRESS`/`BACKLOG`/`README`/`CHANGELOG`/`docs/(handoff|evidence|research|reviews|adr)`）「不阻塞合并」，但 `ready`/`merge` 一律要求最新一条 `REVIEW: APPROVE @<headRefOid>` ⇒ 抽审单要么让审查位白跑一趟、要么只能绕开 `pr.sh` 直用 `gh pr merge`
+  - 实例（2026-12-04）：PR #88（只改 `docs/BACKLOG.md`）用户签发「合」后无 APPROVE 评论，按 §1 用 `gh pr merge --match-head-commit` 合并，绕闸已在 PR 正文与你当前对话里披露
+  - 方向：给 `pr.sh` 加显式入口（如 `--tier audit`）**且必须机器判定改动文件全在抽审白名单**（查 `git diff --name-only <base>...HEAD`），否则「抽审」会沦为万能绕闸口令
+  - 归属：主 AI；必审（改 `tools/pr.sh` + `AGENTS.md §1`）
+  - 来源：合并 #88 时暴露
 
 ## 三、设备侧隐患（P2）
 
