@@ -908,12 +908,6 @@ def det_probe() -> str:
 
         ts = TextSystem()
         timing = {}
-        # 旧通道（list -> FloatArray 逐元素）对照：单独跑一次，**不进入 5 跑的计时区间**
-        # 它的 runDet 已是新通道，所以这个 e2e 不代表旧端到端；有意义的只有 convert/marshal 两段
-        seg_legacy = {"legacy": True}
-        _tl = time.time()
-        ts.detect_and_ocr(arr, drop_score=0.3, timing=seg_legacy)
-        ms_legacy = (time.time() - _tl) * 1000.0
         ms_runs = []
         seg_runs = []
         res = []
@@ -924,6 +918,14 @@ def det_probe() -> str:
             ms_runs.append((time.time() - t0) * 1000.0)
             seg_runs.append(_seg)
         ms = statistics.median(ms_runs)
+        # 旧通道（list -> FloatArray 逐元素）对照：**必须排在 5 跑之后**。
+        # 排在前面会预热 ORT（含模型首启），让「首跑」实际变成进程内第 2 次调用，
+        # 冷启样本就不再是真首跑（2026-12-06 评审 #89 🟡#1 即此错）。
+        # 它自身的 runDet 已是新通道，所以 legacy.e2e 不代表旧端到端；有意义的只有 convert/marshal 两段。
+        seg_legacy = {"legacy": True}
+        _tl = time.time()
+        ts.detect_and_ocr(arr, drop_score=0.3, timing=seg_legacy)
+        ms_legacy = (time.time() - _tl) * 1000.0
         items = []
         for r in res[:6]:
             items.append({
