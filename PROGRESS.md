@@ -11,7 +11,7 @@
 - 可分发 APK：`app/build/outputs/apk/debug/app-debug.apk`（字节以 `ls -l` 为准）；`dist/` 两个包是旧的，未更新
 - **L2 烟测**：`vendor/oas` 作额外 Python 源根并**排除 `tasks/**` 等**（APK 105.9MB→64.8MB）；`module/base` 子集探针 `smoke_base()` 在机内 **ok=8/fail=0**（仅依赖 `rich`）已知风险：`module/device/**` 已 exclude（下轮烟测前须放开）；`module/config/**` 随包但依赖 pydantic 不可用
 - **BG-40 OCR 已在 APK 内跑通（rec）**：真机 `text="123" score=0.9958`、**174.4ms**（proot 67ms，慢 2.6×）（n=1 不作结论）；⚠ Full/Quantity 待解禁 `module/ocr/**`；Single 系 rec 未命中→fallback det 抛异常；修掉 3 个真机 bug（`20261125-0832`）；**BG-41 det 已真机跑通（合成图 n=2 框，首跑 4.1s）**
-- **`Device.startApp()` 已改 `am start -n` + 轮询 `pidof`**（不用 `-W` 避免长持锁）；**真机已验证**（2026-11-25）：`am start` 后 rotation 0→0，`monkey` 后 0→1（证据 `docs/evidence/20261125-0617-monkey-vs-amstart-rotation-真机对照.md`）（`monkey` 是测试工具不用于生产启动；「monkey 写坏 rotation」因果未定，见 `docs/evidence/20261125-0530-monkey-rotation-未定因.md`）
+- **`Device.startApp()` 已改 `am start -n` + 轮询 `pidof`**（不用 `-W` 避免长持锁）；**真机已验证**（2026-11-25）：`am start` 后 rotation 0→0，`monkey` 后 0→1（证据 `docs/evidence/20261125-0617-monkey-vs-amstart-rotation-真机对照.md`）（`monkey` 仅测试用；因果见 `docs/evidence/20261125-0530-monkey-rotation-未定因.md`）
 
 ## BG-34 结论（已结案；细节见 evidence）
 - motion **可投递**、仅 **key 需 focused window**（AOSP `:2313`）；⚠ **`frames` / 整帧 md5 都不能当点击判据**（静止画面仍有 ~1.2% 像素在动）——归因与阈值见 `docs/evidence/20261125-0433-BG-34-observable-criteria.md`
@@ -21,7 +21,7 @@
 
 ## 下一步（按序做）
 1. **真实阴阳师截图复验 OCR**（中文/描边/复杂背景；需占机 + 用户给时点）
-2. **BG-42**：det 4 s 主因＝list→FloatArray 转换（≈18 µs/元素，n=2 待复核）；下一步直接内存
+2. **BG-42 已收**：det 热跑 **209.9 ms**，真首跑 **1,858.8 ms**（n=5，旧 4,104→≈2.2×）；静置未测
 3. **BG-41 det**：Full/Quantity ~58 对象可用（两条路：纯 numpy unclip / 矩形框近似）
 4. **`module/device` 烟测**（放开 exclude + 摘 `platform2`/`scrcpy`，需用户给时点）｜ gate 已扩到 12 项（BG-38/37 已落）
 
