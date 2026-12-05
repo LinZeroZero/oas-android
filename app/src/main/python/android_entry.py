@@ -889,6 +889,7 @@ def det_probe() -> str:
     """
     try:
         import json
+        import statistics
         import time
 
         import numpy as np
@@ -907,9 +908,22 @@ def det_probe() -> str:
 
         ts = TextSystem()
         timing = {}
-        t0 = time.time()
-        res = ts.detect_and_ocr(arr, drop_score=0.3, timing=timing)
-        ms = (time.time() - t0) * 1000.0
+        # 旧通道（list -> FloatArray 逐元素）对照：单独跑一次，**不进入 5 跑的计时区间**
+        # 它的 runDet 已是新通道，所以这个 e2e 不代表旧端到端；有意义的只有 convert/marshal 两段
+        seg_legacy = {"legacy": True}
+        _tl = time.time()
+        ts.detect_and_ocr(arr, drop_score=0.3, timing=seg_legacy)
+        ms_legacy = (time.time() - _tl) * 1000.0
+        ms_runs = []
+        seg_runs = []
+        res = []
+        for _i in range(5):   # D-018：性能类 n=5 取中位数，单跑只作方向参考
+            _seg = {}
+            t0 = time.time()
+            res = ts.detect_and_ocr(arr, drop_score=0.3, timing=_seg)
+            ms_runs.append((time.time() - t0) * 1000.0)
+            seg_runs.append(_seg)
+        ms = statistics.median(ms_runs)
         items = []
         for r in res[:6]:
             items.append({
@@ -925,11 +939,23 @@ def det_probe() -> str:
         for k in list(seg_tiny):
             if isinstance(seg_tiny[k], float):
                 seg_tiny[k] = round(seg_tiny[k], 1)
-        for k in ("pre", "marshal", "run", "unmarshal", "post", "rec"):
-            if k in timing:
-                timing[k] = round(float(timing[k]), 1)
+        # 5 跑取中位数（D-018）；键序固定，便于 logcat 里肉眼比对
+        timing = {}
+        for k in ("pre", "tobytes", "marshal", "convert", "convert_bytes",
+                  "run", "unmarshal", "post", "rec"):
+            vals = [float(s[k]) for s in seg_runs if k in s and not isinstance(s[k], str)]
+            if vals:
+                timing[k] = round(statistics.median(vals), 1)
         return json.dumps({"ok": True, "n": len(res), "ms": round(ms, 1),
-                           "seg": timing, "tiny": {"ms": round(ms_tiny, 1), "seg": seg_tiny},
+                           "ms_runs": [round(v, 1) for v in ms_runs],
+                           "seg": timing,
+                           "legacy": {"e2e": round(ms_legacy, 1),
+                                      "seg": {k: round(float(v), 1)
+                                              for k, v in seg_legacy.items()
+                                              if isinstance(v, float)}},
+                           "seg_runs": [{k: round(float(v), 1) for k, v in s.items()
+                                         if isinstance(v, float)} for s in seg_runs],
+                           "tiny": {"ms": round(ms_tiny, 1), "seg": seg_tiny},
                            "items": items}, ensure_ascii=False)
     except Exception as exc:  # noqa: BLE001 —— 探针本身绝不许把自检搞崩
         return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},

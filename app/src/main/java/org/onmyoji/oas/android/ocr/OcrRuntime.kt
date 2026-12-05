@@ -5,6 +5,8 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
@@ -180,6 +182,45 @@ object OcrRuntime {
             }
         }
     }
+
+    /**
+     * 跑一次全图检测（DB）的**字节通道**：Python 只做 `flat.tobytes()`，跨界一次整块拷贝。
+     *
+     * 为什么要这条（BG-42）：走 `FloatArray` 形参时 Chaquopy 会把 Python list **逐元素**转成
+     * `float[]`（实测 ≈18 µs/元素；155,648 元素 → 2.8–3.2 s，见
+     * `docs/evidence/20261128-0151-BG-42-det-seg-timing.md`）。`ByteArray` 形参是整块 memcpy，
+     * `ByteBuffer.asFloatBuffer()` 也不复制，直接交给 ORT。
+     *
+     * @param input NCHW 展平的小端 float32 字节，长度必须 = c*h*w*4
+     * @return 长度 h*w 的概率图（[0,1]），行优先展开
+     */
+    @JvmStatic
+    fun runDetBytes(input: ByteArray, c: Int, h: Int, w: Int): FloatArray {
+        val e = env ?: throw IllegalStateException("OcrRuntime.init 未调用")
+        val s = detSession ?: throw IllegalStateException("det session 未就绪: $detLastError")
+        val n = c * h * w
+        require(input.size == n * 4) { "输入字节 ${input.size} != $n*4" }
+
+        val fb = ByteBuffer.wrap(input).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        val shape = longArrayOf(1L, c.toLong(), h.toLong(), w.toLong())
+        OnnxTensor.createTensor(e, fb, shape).use { tensor ->
+            s.run(mapOf(detInputName to tensor)).use { result ->
+                // 输出 [1][1][H][W]
+                @Suppress("UNCHECKED_CAST")
+                val out = result.get(0).value as Array<Array<Array<FloatArray>>>
+                val res = FloatArray(h * w)
+                for (y in 0 until h) {
+                    val row = out[0][0][y]
+                    System.arraycopy(row, 0, res, y * w, minOf(w, row.size))
+                }
+                return res
+            }
+        }
+    }
+
+    /** 只测「Python bytes -> ByteArray」这一次整块拷贝（BG-42 新通道对照组） */
+    @JvmStatic
+    fun convertOnlyBytes(input: ByteArray): Int = input.size
 
     /**
      * 读 assets 下任意文本文件，返回全文。

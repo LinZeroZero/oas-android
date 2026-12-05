@@ -125,26 +125,34 @@ class TextDetector(object):
         if timing is not None:
             timing["pre"] = (time.perf_counter() - _t0) * 1000.0
             _t1 = time.perf_counter()
-        flat_list = flat.tolist()                      # 纯 Python list；跨语言编组发生在下一行 runDet 内
+        # 新通道：整块字节（一次 memcpy），不再走 list 逐元素转换（BG-42）
+        flat_bytes = flat.tobytes()
         if timing is not None:
-            timing["marshal"] = (time.perf_counter() - _t1) * 1000.0
-            # 输入侧跨语言编组：同一个 list 传给只返回长度的 Kotlin 方法，单独计时
-            _c0 = time.perf_counter()
-            _runtime().convertOnly(flat_list)
-            timing["convert"] = (time.perf_counter() - _c0) * 1000.0
-            _t2 = time.perf_counter()
-        raw = _runtime().runDet(flat_list, 3, nh, nw)    # Kotlin: FloatArray, c, h, w
-        if timing is not None:
-            timing["run"] = (time.perf_counter() - _t2) * 1000.0
+            timing["tobytes"] = (time.perf_counter() - _t1) * 1000.0
+            if timing.get("legacy"):
+                # 旧通道对照：只在显式要求时跑（单次 ≈4 s，会把端到端数字污染掉）
+                _t2 = time.perf_counter()
+                flat_list = flat.tolist()
+                timing["marshal"] = (time.perf_counter() - _t2) * 1000.0
+                _c0 = time.perf_counter()
+                _runtime().convertOnly(flat_list)
+                timing["convert"] = (time.perf_counter() - _c0) * 1000.0
+            _cb = time.perf_counter()
+            _runtime().convertOnlyBytes(flat_bytes)
+            timing["convert_bytes"] = (time.perf_counter() - _cb) * 1000.0
             _t3 = time.perf_counter()
+        raw = _runtime().runDetBytes(flat_bytes, 3, nh, nw)   # Kotlin: ByteArray(小端 float32), c, h, w
+        if timing is not None:
+            timing["run"] = (time.perf_counter() - _t3) * 1000.0
+            _t4 = time.perf_counter()
         # 出向编组单独立段（评审 ③：原先被算进 post）
         arr = np.asarray(raw, dtype=np.float32)
         if arr.size != nh * nw:
             arr = np.asarray(list(raw), dtype=np.float32)   # 回落：逐元素反编组
         prob = arr.reshape(nh, nw)
         if timing is not None:
-            timing["unmarshal"] = (time.perf_counter() - _t3) * 1000.0
-            _t4 = time.perf_counter()
+            timing["unmarshal"] = (time.perf_counter() - _t4) * 1000.0
+            _t5 = time.perf_counter()
 
         mask = prob > self.bin_thr
         f = DOWNSCALE
@@ -169,7 +177,7 @@ class TextDetector(object):
                 continue
             out.append((x0, y0, x1, y1))
         if timing is not None:
-            timing["post"] = (time.perf_counter() - _t4) * 1000.0
+            timing["post"] = (time.perf_counter() - _t5) * 1000.0
             timing["det_in"] = "%dx%d" % (nw, nh)
             timing["boxes"] = len(out)
         return out
