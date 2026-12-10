@@ -58,8 +58,20 @@ object SelfCheck {
                 android.util.Log.e("OAS_DET", "det_probe failed: ${t.message}", t)
             }
             // BG-49：module/device 逐模块 import 矩阵（只 import，不连设备）
+            // 分段打印：整表 JSON ≈3.9 KB，贴 logcat 单条上限（≈4 KB），单条 Log.i 会静默截尾
+            // （尾部恰好是 platform2.*/screenshot，截了看起来和「全通过」一样安全）。
             try {
-                android.util.Log.i("OAS_DEV", PyRuntime.call("device_probe"))
+                val json = PyRuntime.call("device_probe")
+                val chunk = 700
+                val parts = mutableListOf<String>()
+                var off = 0
+                while (off < json.length) {
+                    parts.add(json.substring(off, minOf(off + chunk, json.length)))
+                    off += chunk
+                }
+                parts.forEachIndexed { idx, part ->
+                    android.util.Log.i("OAS_DEV", "part ${idx + 1}/${parts.size} ${part}")
+                }
             } catch (t: Throwable) {
                 android.util.Log.e("OAS_DEV", "device_probe failed: ${t.message}", t)
             }
