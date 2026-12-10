@@ -247,4 +247,15 @@ object DisplayServer {
         val cmd = "am force-stop $pkg; am start -W --display $displayId -n $component $extra"
         return shell.run(cmd, 60_000).output
     }
+
+    /**
+     * 同上但不 `force-stop` 目标包。
+     *
+     * 靶子是我们自己的 Activity：`launchOnDisplay` 会先 `am force-stop 本包`，
+     * 等于把正在跑 SelfCheck 的进程自己杀掉。所以这条单独留一个不加 kill 的入口。
+     */
+    fun startActivityOnDisplay(component: String, displayId: Int): String {
+        val shell = SuShell.get() ?: return "su 不可用"
+        return shell.run("am start -W --display $displayId -n $component", 30_000).output
+    }
 }

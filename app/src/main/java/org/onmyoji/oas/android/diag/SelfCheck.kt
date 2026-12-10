@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.StatFs
 import org.json.JSONObject
 import org.onmyoji.oas.android.python.PyRuntime
+import org.onmyoji.oas.android.root.DisplayServer
 import org.onmyoji.oas.android.root.RootShell
 import java.io.File
 import java.text.SimpleDateFormat
@@ -74,6 +75,27 @@ object SelfCheck {
                 }
             } catch (t: Throwable) {
                 android.util.Log.e("OAS_DEV", "device_probe failed: ${t.message}", t)
+            }
+            // L2 验收① 最小闭环：建虚拟屏 → 起靶子 Activity → 抓帧/OCR/点击/复核 → 销毁屏
+            try {
+                if (!DisplayServer.isRunning()) DisplayServer.ensureStarted(context)
+                val did = DisplayServer.create(1280, 720, 320, "oas")
+                if (did > 0) {
+                    try {
+                        DisplayServer.startActivityOnDisplay(
+                            "${context.packageName}/.LoopTargetActivity", did
+                        )
+                        // 首帧就绪判定放在 loop_probe 里（等画面稳定）；这里只让出一小段
+                        Thread.sleep(250)
+                        android.util.Log.i("OAS_LOOP", PyRuntime.call("loop_probe", did.toString()))
+                    } finally {
+                        DisplayServer.destroy(did)   // 不留 oas 屏：收工口径要求归 0
+                    }
+                } else {
+                    android.util.Log.e("OAS_LOOP", "create display 失败（did=$did）")
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("OAS_LOOP", "loop_probe failed: ${t.message}", t)
             }
             CheckItem("Python 运行时", CheckState.OK, hello)
         }.also(onItem)

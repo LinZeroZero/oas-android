@@ -259,6 +259,15 @@
 
 ## 八、L2 引擎接入（P0）
 
+- [x] **BG-64 L2 验收① 虚拟屏最小闭环（2026-12-10 达成，v3）**：建屏 → grab → det&rec → `input -d tap` → 第二帧 ROI 复核，全链真机跑通
+  - 结果（三项判据齐全）：`blank_roi=0.0`（点留白不变色＝反例成立）、`roi_diff=149.68` 且 `px 白→[0,0,255]红`（正例成立）、`match="target"`（OCR 读 `1/34` → 数字子序列命中 `1234`，**非** `results[0]` 兜底）；settle 630/grab 39/ocr 780/tap 105 ms；证据 `docs/evidence/20261210-2103-L2-loop-first-run.md`
+  - 靶子从「整屏可点」改为**正中 360×200 方块**：v1 整屏可点时 `roi_diff` 只能证「点到了屏」，任意坐标都变色，反例不可构造（假阳性）
+  - 踩坑三条：① 同包同 `taskAffinity` 让 `am start` 指定 display 失效、Activity 落回主屏（帧差恒 0）；② XML 注释里不能写 `--`；③ `dumpsys window|grep mCurrentFocus` 看不见虚拟屏，改用「两帧相同＝就绪」
+  - 已清 `ENV_DISPLAY_ID`：`loop_probe` 的 `finally` 里 `os.environ.pop`（否则后续调用指向已销毁的 display）
+  - **余项**：① 靶子是自建界面，**阴阳师真实画面未验**（BG-43）；② OCR 仍错读（`1234`→`1/34`，0.703）；③ 只跑了 n=1，未做多轮/连点/长按/滑动；④ 探针使自检变长（BG-44）
+- [ ] **BG-65 `tools/teardown.sh` 清不到 `oas-daemon.log`**：⑧ 步的 `rm -f /data/local/tmp/oas_*` 用下划线通配，而 daemon 日志文件名是 `oas-daemon.log`（连字符）→ 实测本轮残留过一次（367 B），靠手工 `rm` 归零
+  - 方向：`rm -f /data/local/tmp/oas*`（去掉下划线）或补一条 `oas-daemon.log`；注意别误删无关文件
+  - 归属：主 AI；必审（改 `tools/teardown.sh`）
 - [x] **BG-40 OAS OCR 在 APK 内跑通（ppocronnx shim + onnxruntime AAR）**
   - 现状：**已完成（rec）**——真机 APK 内首跑 `ok`，`text=123 score=0.9958`、174.4 ms（n=1，D-018 不作结论）；证据 `docs/evidence/20261125-0832-BG-40-OCR-in-APK-first-run.md`（已入库）；⚠ det 未做（Full/Quantity → BG-41）、NNAPI 未测
   - 动作：① 写 `ppocronnx` shim（`app/src/main/python/ppocronnx/`，接口与上游一致，OAS 代码零改动）；② Kotlin `OcrRuntime.kt`（`OrtSession` 封装，支持 CPU / NNAPI 切换）；③ 模型 `ch_PP-OCRv2_rec_infer.onnx`（8,361,244 B）+ 字典（6,623 字）入 `assets/`；④ `THIRD_PARTY_NOTICES` 加 ppocr-onnx（Apache-2.0）

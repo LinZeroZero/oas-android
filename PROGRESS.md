@@ -10,7 +10,7 @@
 - 最近合并：**现查 `git log --oneline -3`**（本文件不写 PR 号/sha，见 D-013、D-017）
 - 可分发 APK：`app/build/outputs/apk/debug/app-debug.apk`（字节以 `ls -l` 为准）；`dist/` 两个包是旧的，未更新
 - **L2 烟测**：`vendor/oas` 作额外 Python 源根并**排除 `tasks/**` 等**；`module/base` 子集探针 `smoke_base()` 在机内 **ok=8/fail=0**（仅依赖 `rich`）`module/device/**` 已解禁：33 模块仅 **4 可 import**（缺 adbutils/pydantic/u2，多属用不到的后端），但 `method/android_impl` 可 import（截图/点击**未实跑**，证据 `20261206-0052`）；`module/config/**` 缺 pydantic
-- **BG-40 OCR 已在 APK 内跑通（rec）**：真机 `text="123" score=0.9958`、**174.4ms**（n=1 不作结论）；⚠ Full/Quantity 待解禁 `module/ocr/**`；Single 系 rec 未命中→fallback det 抛异常；修掉 3 个真机 bug（`20261125-0832`）；**BG-41 det 已真机跑通（合成图 n=2 框，首跑 4.1s）**
+- **BG-40/41**：rec、det 均真机跑通（`20261125-0832`/`20261126-1512`）。**L2 验收① 已跑通**：虚拟屏 grab→det&rec→tap→ROI 复核，三项齐（反例 `blank_roi=0`、正例 `roi=149.68` 白→红、`match=target`）；settle630/grab39/tap105 ms，证据 `20261210-2103`；靶子自建，**游戏未验**
 - **`Device.startApp()` 已改 `am start -n` + 轮询 `pidof`**（不用 `-W` 避免长持锁）；**真机已验证**（2026-11-25）：`am start` 后 rotation 0→0，`monkey` 后 0→1（证据 `docs/evidence/20261125-0617-monkey-vs-amstart-rotation-真机对照.md`）（monkey 仅测试用；见 `docs/evidence/20261125-0530-monkey-rotation-未定因.md`）
 
 ## BG-34 结论（已结案；细节见 evidence）
