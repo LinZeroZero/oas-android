@@ -68,7 +68,8 @@ android {
                 exclude 'module/gui/**'
                 exclude 'module/ocr/**'
                 exclude 'module/daemon/**'
-                exclude 'module/device/**'
+                // BG-49：2026-12-06 放开 module/device/**，先只做 import 矩阵（不实例化、不连设备）
+                // 已知它会拉 adbutils/uiautomator2/cv2/lxml —— 探针就是用来量化这些缺口的
                 exclude 'assets/**'
                 exclude 'config/**'
                 exclude 'deploy/**'
