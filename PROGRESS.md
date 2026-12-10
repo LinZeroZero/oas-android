@@ -30,9 +30,9 @@
 - **BG-12**：GitHub classic PAT 未 revoke（换 fine-grained 单仓 90 天 + 开 Secret scanning / Push protection）
 - **C-1** 已降级为可选项，不在主线上
 
-## 设备态（2026-11-25 19:08 实测）
-- 无 `oas` 虚拟屏（`DisplayInfo{"oas"`=0）、无 daemon / 游戏进程；`/sdcard/oas_*` 无、`/data/local/tmp` 无本轮文件（有旧物 `daemon.log` 等，非本轮产物）
-- `mWakefulness=Awake`、`user_rotation=0`、`accelerometer_rotation` 未设（默认 0）
+## 设备态
+- 接棒/收工一律现查，不留旧值（`oas` 屏/进程/rotation/`tmp oas*`）
+- **自检分档**：默认跳重探针，点「完整探针」或放 `oas/probe_full`（BG-44）
 
 ## 已知腐坏 / 别再照抄（谁看谁修）
 - 用户报告「实验后主屏上半部触控不灵、重启恢复」**尚未取证**；D2 已核：触摸状态按 display 分桶（`InputDispatcher.h:390`），主 AI 原「系统级共享」推断**已被证伪**

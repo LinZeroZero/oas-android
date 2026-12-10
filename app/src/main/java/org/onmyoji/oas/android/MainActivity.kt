@@ -226,14 +226,17 @@ private fun SelfCheckScreen(modifier: Modifier = Modifier) {
     var frameResult by remember { mutableStateOf<String?>(null) }
     var frameBusy by remember { mutableStateOf(false) }
 
-    fun startCheck() {
+    // full=true 才跑「重探针」（det 6 次 / 设备矩阵 / 虚拟屏闭环，合起来十几秒）；
+    // 也可以放一个哨兵文件 files/oas/probe_full 触发，方便脚本化（BG-44）。
+    fun startCheck(full: Boolean = false) {
         if (running) return
+        val isFull = full || File(context.filesDir, "oas/probe_full").exists()
         running = true
         finished = false
         items.clear()
         scope.launch {
             withContext(Dispatchers.IO) {
-                SelfCheck.runAll(context) { item ->
+                SelfCheck.runAll(context, isFull) { item ->
                     mainHandler.post { items.add(item) }
                 }
             }
@@ -405,6 +408,7 @@ private fun SelfCheckScreen(modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = { startCheck(true) }, enabled = !running) { Text("完整探针") }
             TextButton(onClick = { startCheck() }, enabled = !running) { Text("重新自检") }
         }
 
