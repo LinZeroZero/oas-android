@@ -268,6 +268,11 @@
 - [ ] **BG-65 `tools/teardown.sh` 清不到 `oas-daemon.log`**：⑧ 步的 `rm -f /data/local/tmp/oas_*` 用下划线通配，而 daemon 日志文件名是 `oas-daemon.log`（连字符）→ 实测本轮残留过一次（367 B），靠手工 `rm` 归零
   - 方向：`rm -f /data/local/tmp/oas*`（去掉下划线）或补一条 `oas-daemon.log`；注意别误删无关文件
   - 归属：主 AI；必审（改 `tools/teardown.sh`）
+- [ ] **BG-66 `loop_probe` 三处 nit（PR #94 第 2 轮 🟢#1/#2/#3）**
+  - ① settle 段里 `ms_grab` **赋值两次**（第一次是死存储），读者会误以为 settle 耗时算进了 `grab`
+  - ② settle 超时**没有标志位**：输出只有 `ms.settle`，缺 `settled: bool`；而「稳了 630 ms」与「等满 3000 ms」正是必须区分的情形（带动画的界面会走后者）
+  - ③ `_digits`/`_is_subseq` 判据与靶子**强绑定**（`1234` 数字子序列、≥3 位）：换到游戏画面会把 `12:34`/`123`/`234` 误判成命中。本探针只跑靶子所以安全，但**适用范围没写进文档**，照这个思路测真实界面会直接踩
+  - 归属：主 AI；必审（改 `app/src/main/python/android_entry.py`）；用户 2026-12-10 裁定「不修，记录」
 - [x] **BG-40 OAS OCR 在 APK 内跑通（ppocronnx shim + onnxruntime AAR）**
   - 现状：**已完成（rec）**——真机 APK 内首跑 `ok`，`text=123 score=0.9958`、174.4 ms（n=1，D-018 不作结论）；证据 `docs/evidence/20261125-0832-BG-40-OCR-in-APK-first-run.md`（已入库）；⚠ det 未做（Full/Quantity → BG-41）、NNAPI 未测
   - 动作：① 写 `ppocronnx` shim（`app/src/main/python/ppocronnx/`，接口与上游一致，OAS 代码零改动）；② Kotlin `OcrRuntime.kt`（`OrtSession` 封装，支持 CPU / NNAPI 切换）；③ 模型 `ch_PP-OCRv2_rec_infer.onnx`（8,361,244 B）+ 字典（6,623 字）入 `assets/`；④ `THIRD_PARTY_NOTICES` 加 ppocr-onnx（Apache-2.0）
