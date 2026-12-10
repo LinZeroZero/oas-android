@@ -102,6 +102,33 @@ object SelfCheck {
                 } catch (t: Throwable) {
                     android.util.Log.e("OAS_LOOP", "loop_probe failed: ${t.message}", t)
                 }
+                // BG-43：真实游戏界面 OCR（只截图、不点击）。需单独哨兵 files/oas/probe_game
+                if (java.io.File(context.filesDir, "oas/probe_game").exists()) {
+                    val gameDid = DisplayServer.create(1280, 720, 320, "oas")
+                    if (gameDid > 0) {
+                        try {
+                            DisplayServer.launchOnDisplay(
+                                org.onmyoji.oas.android.poc.DisplayPoc.GAME_COMPONENT, gameDid
+                            )
+                            Thread.sleep(5_000)   // 游戏冷启动；之后由 game_probe 自己等稳定
+                            val out = PyRuntime.call("game_probe", gameDid.toString())
+                            val chunk = 700
+                            var off = 0
+                            var idx = 0
+                            val total = (out.length + chunk - 1) / chunk
+                            while (off < out.length) {
+                                idx++
+                                android.util.Log.i("OAS_GAME", "part $idx/$total " +
+                                    out.substring(off, minOf(off + chunk, out.length)))
+                                off += chunk
+                            }
+                        } finally {
+                            DisplayServer.destroy(gameDid)
+                        }
+                    } else {
+                        android.util.Log.e("OAS_GAME", "create display 失败（did=$gameDid）")
+                    }
+                }
             }
             CheckItem("Python 运行时", CheckState.OK, hello)
         }.also(onItem)
