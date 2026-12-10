@@ -85,7 +85,8 @@ object SelfCheck {
                         DisplayServer.startActivityOnDisplay(
                             "${context.packageName}/.LoopTargetActivity", did
                         )
-                        Thread.sleep(1200)   // 等 Activity 首帧
+                        // 首帧就绪判定放在 loop_probe 里（等画面稳定）；这里只让出一小段
+                        Thread.sleep(250)
                         android.util.Log.i("OAS_LOOP", PyRuntime.call("loop_probe", did.toString()))
                     } finally {
                         DisplayServer.destroy(did)   // 不留 oas 屏：收工口径要求归 0

@@ -883,8 +883,14 @@ def _finish_selftest(cache, checks, info, perf, fatal):
 def loop_probe(display_id) -> str:
     """L2 验收①：虚拟屏最小闭环 —— 抓帧 → det+rec → 点击 → 第二帧 ROI 复核。
 
-    靶子是 `LoopTargetActivity`（白底「OAS TAP TARGET」，点一下变红）。
-    判定用**点击点周围 ROI 的像素均值差**，不用整帧 md5（BG-34：静止画面也有 ~1.2% 天然抖动）。
+    靶子是 `LoopTargetActivity`：正中 360x200 方块（白底黑字 `1234`），**四周留白不可点**。
+    因此本探针能同时给出两组判定：
+      - 反例 `blank`：先点左上角 (60,60) 留白 → 期望 `blank_roi ≈ 0`（不该变色）
+      - 正例 `hit`  ：再点 OCR 框中心 → 期望 `roi` 很大（方块变红）
+    只有「正例大、反例≈0、且靶子是靠 `123` 命中而非 `results[0]` 兜底」才算 `ok=true`。
+
+    为什么这么严（评审 #94 🟡#1/#2）：靶子第一版整屏可点，`roi_diff` 只证明「点到了这块屏」，
+    证明不了「坐标来自识别」；而本次框靠兜底拿到的，兜底会把「识别失败」伪装成「识别成功」。
     """
     try:
         import json
@@ -905,61 +911,101 @@ def loop_probe(display_id) -> str:
 
         impl = _Impl()
 
-        t0 = time.perf_counter()
-        frame1 = impl.screenshot_android()
-        ms_grab = (time.perf_counter() - t0) * 1000.0
+        def _roi_diff(a, b, cx, cy, r=28):
+            h, w = a.shape[:2]
+            x0, x1 = max(0, cx - r), min(w, cx + r)
+            y0, y1 = max(0, cy - r), min(h, cy + r)
+            return float(np.abs(a[y0:y1, x0:x1].astype(np.int16)
+                                - b[y0:y1, x0:x1].astype(np.int16)).mean())
 
-        t1 = time.perf_counter()
-        system = TextSystem()
-        results = system.detect_and_ocr(frame1, drop_score=0.3)
-        ms_ocr = (time.perf_counter() - t1) * 1000.0
+        try:
+            # 等画面稳定：连续两帧完全相同才算靶子首帧就绪（不用固定 sleep，也不依赖焦点）
+            settle_t0 = time.perf_counter()
+            prev = impl.screenshot_android()
+            ms_grab = (time.perf_counter() - settle_t0) * 1000.0
+            while (time.perf_counter() - settle_t0) * 1000.0 < 3000.0:
+                time.sleep(0.15)
+                cur = impl.screenshot_android()
+                if cur.shape == prev.shape and bool((cur == prev).all()):
+                    break
+                prev = cur
+            ms_settle = (time.perf_counter() - settle_t0) * 1000.0
 
-        target = None
-        for r in results:
-            txt = (r.ocr_text or "").upper()
-            if "TAP" in txt or "TARGET" in txt:
-                target = r
-                break
-        if target is None and results:
-            target = results[0]        # 兜底：图上第一块文字，至少能验通道
-        if target is None:
-            return json.dumps({"ok": False, "err": "no text detected", "n_text": 0},
-                              ensure_ascii=False)
+            t0 = time.perf_counter()
+            frame1 = impl.screenshot_android()
+            ms_grab = (time.perf_counter() - t0) * 1000.0
 
-        xs = [int(p[0]) for p in target.box]
-        ys = [int(p[1]) for p in target.box]
-        cx, cy = sum(xs) // len(xs), sum(ys) // len(ys)
+            t1 = time.perf_counter()
+            results = TextSystem().detect_and_ocr(frame1, drop_score=0.3)
+            ms_ocr = (time.perf_counter() - t1) * 1000.0
 
-        t2 = time.perf_counter()
-        impl.click_android(cx, cy)
-        ms_tap = (time.perf_counter() - t2) * 1000.0
+            # 严格匹配：靶子文字是 "1234"，命中才算 target；否则走 results[0] 并显式标成 fallback
+            def _digits(value):
+                return "".join(ch for ch in (value or "") if ch.isdigit())
 
-        time.sleep(0.45)               # 等一次重绘
-        frame2 = impl.screenshot_android()
+            def _is_subseq(needle, hay):
+                it = iter(hay)
+                return len(needle) > 0 and all(ch in it for ch in needle)
 
-        r = 28
-        h, w = frame1.shape[:2]
-        x0, x1 = max(0, cx - r), min(w, cx + r)
-        y0, y1 = max(0, cy - r), min(h, cy + r)
-        roi = float(np.abs(frame1[y0:y1, x0:x1].astype(np.int16)
-                           - frame2[y0:y1, x0:x1].astype(np.int16)).mean())
-        full = float(np.abs(frame1.astype(np.int16) - frame2.astype(np.int16)).mean())
+            # 靶子文字是 1234；OCR 常错读（实测 1/34、OAS IAP LARGEI）。
+            # 判据：把读到的数字抽出来，是 1234 的**子序列**且≥3 位就算命中靶子。
+            # 这不是放水——本单验的是「坐标来自识别框」，不是「OCR 100% 准」（那是 BG-43）。
+            target = None
+            match = "fallback"
+            for item in results:
+                if _is_subseq(_digits(item.ocr_text), "1234") and len(_digits(item.ocr_text)) >= 3:
+                    target, match = item, "target"
+                    break
+            if target is None and results:
+                target = results[0]
+            if target is None:
+                return json.dumps({"ok": False, "err": "no text detected", "n_text": 0},
+                                  ensure_ascii=False)
 
-        return json.dumps({
-            "ok": roi > 5.0,           # 白→红 的 ROI 差约 100+，5.0 是很宽的阈值
-            "did": int(display_id),
-            "text": target.ocr_text,
-            "score": round(float(target.score or 0.0), 4),
-            "click": [cx, cy],
-            "n_text": len(results),
-            "roi_diff": round(roi, 2),
-            "full_diff": round(full, 2),
-            # 点击点像素原值：区分「没投递」与「投递了但控件不该变」
-            "px_before": [int(v) for v in frame1[min(h - 1, cy), min(w - 1, cx)][:3]],
-            "px_after": [int(v) for v in frame2[min(h - 1, cy), min(w - 1, cx)][:3]],
-            "ms": {"grab": round(ms_grab, 1), "ocr": round(ms_ocr, 1), "tap": round(ms_tap, 1)},
-            "frame": "%dx%d" % (w, h),
-        }, ensure_ascii=False)
+            xs = [int(pt[0]) for pt in target.box]
+            ys = [int(pt[1]) for pt in target.box]
+            cx, cy = sum(xs) // len(xs), sum(ys) // len(ys)
+
+            # ---- 反例：点留白 (60,60)，靶子上不该有任何反应 ----
+            t2 = time.perf_counter()
+            impl.click_android(60, 60)
+            ms_tap_blank = (time.perf_counter() - t2) * 1000.0
+            time.sleep(0.35)
+            frame_blank = impl.screenshot_android()
+            blank_roi = _roi_diff(frame1, frame_blank, 60, 60)
+
+            # ---- 正例：点 OCR 框中心 ----
+            t3 = time.perf_counter()
+            impl.click_android(cx, cy)
+            ms_tap = (time.perf_counter() - t3) * 1000.0
+            time.sleep(0.45)
+            frame2 = impl.screenshot_android()
+            roi = _roi_diff(frame_blank, frame2, cx, cy)
+            full = float(np.abs(frame_blank.astype(np.int16) - frame2.astype(np.int16)).mean())
+
+            ok = bool(match == "target" and roi > 20.0 and blank_roi < 3.0)
+            return json.dumps({
+                "ok": ok,
+                "match": match,
+                "did": int(display_id),
+                "text": target.ocr_text,
+                "score": round(float(target.score or 0.0), 4),
+                "click": [cx, cy],
+                "n_text": len(results),
+                "roi_diff": round(roi, 2),
+                "blank_roi": round(blank_roi, 2),
+                "full_diff": round(full, 2),
+                "px_before": [int(v) for v in frame_blank[min(frame_blank.shape[0] - 1, cy),
+                                                       min(frame_blank.shape[1] - 1, cx)][:3]],
+                "px_after": [int(v) for v in frame2[min(frame2.shape[0] - 1, cy),
+                                                    min(frame2.shape[1] - 1, cx)][:3]],
+                "ms": {"settle": round(ms_settle, 1), "grab": round(ms_grab, 1), "ocr": round(ms_ocr, 1),
+                       "tap_blank": round(ms_tap_blank, 1), "tap": round(ms_tap, 1)},
+                "frame": "%dx%d" % (frame1.shape[1], frame1.shape[0]),
+            }, ensure_ascii=False)
+        finally:
+            # 屏在 Kotlin 侧 finally 销毁；env 不留给后续调用（否则指向已不存在的 display）
+            os.environ.pop(ENV_DISPLAY_ID, None)
     except BaseException as exc:  # noqa: BLE001 —— 探针不许把自检搞崩
         return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},
                           ensure_ascii=False)
