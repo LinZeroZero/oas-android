@@ -259,6 +259,11 @@
 
 ## 八、L2 引擎接入（P0）
 
+- [x] **BG-64 L2 验收① 虚拟屏最小闭环（2026-12-10 达成）**：建屏 → grab → det&rec → `input -d tap` → 第二帧 ROI 复核，全链真机跑通
+  - 结果：`ok=true`，白→红 `roi_diff=156.82`（`px_before [255,255,255]` → `px_after [0,0,255]` BGR 红）；grab 109 / det&rec 844 / tap 178 ms；证据 `docs/evidence/20261210-2103-L2-loop-first-run.md`
+  - 踩坑：「同包同 taskAffinity 会让 `am start` 指定 display 失效、Activity 落回主屏」（帧差恒 0）；XML 注释里不能写 `--`
+  - **余项**：① 靶子是自建界面，**阴阳师真实画面未验**（BG-43）；② OCR 把 `TAP TARGET` 读成 `OAS IAP LARGEI`（0.7534）——定位够用、语义不够；③ 只跑了 n=1，且未验「点击落空应 `roi_diff≈0`」的反例；④ 探针已使自检变长（BG-44）
+
 - [x] **BG-40 OAS OCR 在 APK 内跑通（ppocronnx shim + onnxruntime AAR）**
   - 现状：**已完成（rec）**——真机 APK 内首跑 `ok`，`text=123 score=0.9958`、174.4 ms（n=1，D-018 不作结论）；证据 `docs/evidence/20261125-0832-BG-40-OCR-in-APK-first-run.md`（已入库）；⚠ det 未做（Full/Quantity → BG-41）、NNAPI 未测
   - 动作：① 写 `ppocronnx` shim（`app/src/main/python/ppocronnx/`，接口与上游一致，OAS 代码零改动）；② Kotlin `OcrRuntime.kt`（`OrtSession` 封装，支持 CPU / NNAPI 切换）；③ 模型 `ch_PP-OCRv2_rec_infer.onnx`（8,361,244 B）+ 字典（6,623 字）入 `assets/`；④ `THIRD_PARTY_NOTICES` 加 ppocr-onnx（Apache-2.0）
