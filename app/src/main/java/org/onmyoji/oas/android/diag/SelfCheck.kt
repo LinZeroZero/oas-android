@@ -27,8 +27,12 @@ data class CheckItem(
  */
 object SelfCheck {
 
-    fun runAll(context: Context, onItem: (CheckItem) -> Unit) {
-        checkPython(context, onItem)
+    /**
+     * @param full true 时才跑「重探针」：det 6 次、设备 import 矩阵、虚拟屏闭环。
+     *   默认 false —— 它们合起来要十几秒，且会建/销虚拟屏；日常自检不需要（BG-44）。
+     */
+    fun runAll(context: Context, full: Boolean = false, onItem: (CheckItem) -> Unit) {
+        checkPython(context, full, onItem)
         checkNumpy(onItem)
         checkRoot(onItem)
         checkScreenshot(context, onItem)
@@ -36,7 +40,7 @@ object SelfCheck {
         checkStorage(context, onItem)
     }
 
-    private fun checkPython(context: Context, onItem: (CheckItem) -> Unit) {
+    private fun checkPython(context: Context, full: Boolean, onItem: (CheckItem) -> Unit) {
         measure("Python 运行时") {
             PyRuntime.ensureStarted(context)
             val hello = PyRuntime.call("hello")
@@ -52,50 +56,52 @@ object SelfCheck {
             } catch (t: Throwable) {
                 android.util.Log.e("OAS_OCR", "ocr_probe failed: ${t.message}", t)
             }
-            // BG-41：全图检测（det）烟测（独立 try，避免 det 失败被记成 ocr_probe failed）
-            try {
-                android.util.Log.i("OAS_DET", PyRuntime.call("det_probe"))
-            } catch (t: Throwable) {
-                android.util.Log.e("OAS_DET", "det_probe failed: ${t.message}", t)
-            }
-            // BG-49：module/device 逐模块 import 矩阵（只 import，不连设备）
-            // 分段打印：整表 JSON ≈3.9 KB，贴 logcat 单条上限（≈4 KB），单条 Log.i 会静默截尾
-            // （尾部恰好是 platform2.*/screenshot，截了看起来和「全通过」一样安全）。
-            try {
-                val json = PyRuntime.call("device_probe")
-                val chunk = 700
-                val parts = mutableListOf<String>()
-                var off = 0
-                while (off < json.length) {
-                    parts.add(json.substring(off, minOf(off + chunk, json.length)))
-                    off += chunk
+            if (full) {
+                // BG-41：全图检测（det）烟测（独立 try，避免 det 失败被记成 ocr_probe failed）
+                try {
+                    android.util.Log.i("OAS_DET", PyRuntime.call("det_probe"))
+                } catch (t: Throwable) {
+                    android.util.Log.e("OAS_DET", "det_probe failed: ${t.message}", t)
                 }
-                parts.forEachIndexed { idx, part ->
-                    android.util.Log.i("OAS_DEV", "part ${idx + 1}/${parts.size} ${part}")
-                }
-            } catch (t: Throwable) {
-                android.util.Log.e("OAS_DEV", "device_probe failed: ${t.message}", t)
-            }
-            // L2 验收① 最小闭环：建虚拟屏 → 起靶子 Activity → 抓帧/OCR/点击/复核 → 销毁屏
-            try {
-                if (!DisplayServer.isRunning()) DisplayServer.ensureStarted(context)
-                val did = DisplayServer.create(1280, 720, 320, "oas")
-                if (did > 0) {
-                    try {
-                        DisplayServer.startActivityOnDisplay(
-                            "${context.packageName}/.LoopTargetActivity", did
-                        )
-                        // 首帧就绪判定放在 loop_probe 里（等画面稳定）；这里只让出一小段
-                        Thread.sleep(250)
-                        android.util.Log.i("OAS_LOOP", PyRuntime.call("loop_probe", did.toString()))
-                    } finally {
-                        DisplayServer.destroy(did)   // 不留 oas 屏：收工口径要求归 0
+                // BG-49：module/device 逐模块 import 矩阵（只 import，不连设备）
+                // 分段打印：整表 JSON ≈3.9 KB，贴 logcat 单条上限（≈4 KB），单条 Log.i 会静默截尾
+                // （尾部恰好是 platform2.*/screenshot，截了看起来和「全通过」一样安全）。
+                try {
+                    val json = PyRuntime.call("device_probe")
+                    val chunk = 700
+                    val parts = mutableListOf<String>()
+                    var off = 0
+                    while (off < json.length) {
+                        parts.add(json.substring(off, minOf(off + chunk, json.length)))
+                        off += chunk
                     }
-                } else {
-                    android.util.Log.e("OAS_LOOP", "create display 失败（did=$did）")
+                    parts.forEachIndexed { idx, part ->
+                        android.util.Log.i("OAS_DEV", "part ${idx + 1}/${parts.size} ${part}")
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("OAS_DEV", "device_probe failed: ${t.message}", t)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.e("OAS_LOOP", "loop_probe failed: ${t.message}", t)
+                // L2 验收① 最小闭环：建虚拟屏 → 起靶子 Activity → 抓帧/OCR/点击/复核 → 销毁屏
+                try {
+                    if (!DisplayServer.isRunning()) DisplayServer.ensureStarted(context)
+                    val did = DisplayServer.create(1280, 720, 320, "oas")
+                    if (did > 0) {
+                        try {
+                            DisplayServer.startActivityOnDisplay(
+                                "${context.packageName}/.LoopTargetActivity", did
+                            )
+                            // 首帧就绪判定放在 loop_probe 里（等画面稳定）；这里只让出一小段
+                            Thread.sleep(250)
+                            android.util.Log.i("OAS_LOOP", PyRuntime.call("loop_probe", did.toString()))
+                        } finally {
+                            DisplayServer.destroy(did)   // 不留 oas 屏：收工口径要求归 0
+                        }
+                    } else {
+                        android.util.Log.e("OAS_LOOP", "create display 失败（did=$did）")
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("OAS_LOOP", "loop_probe failed: ${t.message}", t)
+                }
             }
             CheckItem("Python 运行时", CheckState.OK, hello)
         }.also(onItem)
