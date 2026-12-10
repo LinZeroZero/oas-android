@@ -24,7 +24,7 @@ OPERIT_PKG="com.ai.assistance.operit/.ui.main.MainActivity"
 DAEMON_PAT='[a]pp_process.*oas'
 LOGCAT_PAT='[l]ogcat -s'
 SD_PATTERN="/sdcard/oas_*"
-TMP_PATTERN="/data/local/tmp/oas_*"
+TMP_PATTERN="/data/local/tmp/oas*"   # 必须同时匹配 oas_*.log 与 oas-daemon.log（BG-65）
 SENTINEL="__SU_OK__"
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
