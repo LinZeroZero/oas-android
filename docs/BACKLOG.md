@@ -91,6 +91,11 @@
   - 方向：给 `pr.sh` 加显式入口（如 `--tier audit`）**且必须机器判定改动文件全在抽审白名单**（查 `git diff --name-only <base>...HEAD`），否则「抽审」会沦为万能绕闸口令
   - 归属：主 AI；必审（改 `tools/pr.sh` + `AGENTS.md §1`）
   - 来源：合并 #88 时暴露
+- [ ] **BG-62 device 探针的产物化收尾（3 处小改，来自 PR #92 第 1/2 轮 🟢）**
+  - ① `app/build.gradle` 的 exclude 删在 `sourceSets.main` → debug/release **都带** 33 个文件（+231 KB）与 Windows/桌面分支；应按变体或加 `-Pwith-device` 开关
+  - ② `device_probe` 的 33 条模块清单是**硬编码**；应改 `pkgutil.walk_packages`（或构建时生成清单），否则新增模块静默漏项
+  - ③ `PROGRESS` 余量仅几字节，下次改它要先等量删（D-015）
+  - 归属：主 AI；必审（改 `app/build.gradle` + `app/src/main/python/android_entry.py`）
 
 - [ ] **BG-48 wheel 检查脚本（tools/ 下）+ CHAQUOPY 文档**：查依赖能否进 APK（cp313/arm64 有无轮子）；把 `import java.io` 不成立、`assets.open()` 是 Java 流、相对导入 beyond top-level、`module/ocr/**` 被 exclude 等坑写成文档。**触发**：下次因打包失败卡住时
   - 恢复说明：2026-11-27 立单（分支 `docs/backlog-5-todos`/`73c3b24`），**未开 PR 即换棒、从未进 main**；2026-12-06 从该分支找回原文字，编号保持 BG-48~52（补上编号空洞）
