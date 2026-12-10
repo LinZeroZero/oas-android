@@ -265,9 +265,8 @@
   - 踩坑三条：① 同包同 `taskAffinity` 让 `am start` 指定 display 失效、Activity 落回主屏（帧差恒 0）；② XML 注释里不能写 `--`；③ `dumpsys window|grep mCurrentFocus` 看不见虚拟屏，改用「两帧相同＝就绪」
   - 已清 `ENV_DISPLAY_ID`：`loop_probe` 的 `finally` 里 `os.environ.pop`（否则后续调用指向已销毁的 display）
   - **余项**：① 靶子是自建界面，**阴阳师真实画面未验**（BG-43）；② OCR 仍错读（`1234`→`1/34`，0.703）；③ 只跑了 n=1，未做多轮/连点/长按/滑动；④ 探针使自检变长（BG-44）
-- [ ] **BG-65 `tools/teardown.sh` 清不到 `oas-daemon.log`**：⑧ 步的 `rm -f /data/local/tmp/oas_*` 用下划线通配，而 daemon 日志文件名是 `oas-daemon.log`（连字符）→ 实测本轮残留过一次（367 B），靠手工 `rm` 归零
-  - 方向：`rm -f /data/local/tmp/oas*`（去掉下划线）或补一条 `oas-daemon.log`；注意别误删无关文件
-  - 归属：主 AI；必审（改 `tools/teardown.sh`）
+- [x] **BG-65 `tools/teardown.sh` 清不到 `oas-daemon.log`**（**2026-12-10 已修**：`TMP_PATTERN` 由 `/data/local/tmp/oas_*` 改为 `oas*`；反证：造 `oas-daemon.log` + 3 个 `oas_*.log` 后跑 teardown → 残留 **0**）
+  - 原缺口：下划线通配匹配不到连字符文件名（上轮实测残留 367 B）
 - [ ] **BG-66 `loop_probe` 三处 nit（PR #94 第 2 轮 🟢#1/#2/#3）**
   - ① settle 段里 `ms_grab` **赋值两次**（第一次是死存储），读者会误以为 settle 耗时算进了 `grab`
   - ② settle 超时**没有标志位**：输出只有 `ms.settle`，缺 `settled: bool`；而「稳了 630 ms」与「等满 3000 ms」正是必须区分的情形（带动画的界面会走后者）
@@ -291,4 +290,6 @@
   - **更新（2026-12-03）**：已加 `convertOnly` 把输入侧编组单独计时——**转换 ≈2.8–3.2 s（≈18 µs/元素，n=2）**，为第一优先项；`run` 仍含一次转换，ORT 约 0.6–2.1 s（只到量级）。证据 `docs/evidence/20261128-0151-BG-42-det-seg-timing.md`。**更正（2026-12-05）**：这个「0.6–2.1 s」是相减推算，已被直接测量推翻——`run` 热 122.7 / 冷 404.4 ms，见 `20261205-2326-BG-42-bytes-channel.md`。
 - [ ] **BG-43 真实阴阳师截图复验 OCR**：现只验过 PIL 合成数字图，中文/描边/复杂背景未验；需占机（用户给时点）
   - 进展（2026-11-25 夜，proot ROI 级）：真机 2412×1080 截图，单 ROI 200×70 → 干净标签 0.73–0.79（`纳物库`/`阴阳寨` 精确），非文字区 ≤0.22 可用阈值过滤；整行 strip 必乱码。证据 `docs/evidence/20261125-2316-BG-43-real-onmyoji-screenshot-rec-roi.md`。**待办：APK 内复测**
-- [ ] **BG-44 `SelfCheck` OCR probe 加开关**（**2026-12-06 第 3 次上涨**：`det_probe` 现为 5+1 次 det、自检 +~6 s；**下次动 OCR 测速前先落开关**，见 PR #89 第 3 轮 💡#3）：每次自检 +~350 ms、首次含 8.3MB 模型拷贝；**另含 det `convert` 探针 ~3 s/次**（2026-12-03 新增）；非阻断
+- [x] **BG-44 `SelfCheck` OCR probe 加开关**（**2026-12-10 完成**：`runAll(context, full=false)`，三项重探针（det 6 次/设备矩阵/闭环）包进 `if (full)`；默认档实测 `OAS_DET=0 OAS_DEV=0 OAS_LOOP=0 OAS_OCR=1`，完整档 `1/6/1/1`——证据 `docs/evidence/20261210-2226-BG-44-probe-switch.md`）
+  - 触发：自检页「完整探针」按钮，或哨兵文件 `files/oas/probe_full`（脚本化用；**不会自动删**）
+  - 余：完整档仍串行在同一协程、无进度条；报告不区分条目来源
