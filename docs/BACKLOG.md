@@ -96,6 +96,11 @@
   - ② `device_probe` 的 33 条模块清单是**硬编码**；应改 `pkgutil.walk_packages`（或构建时生成清单），否则新增模块静默漏项
   - ③ `PROGRESS` 余量仅几字节，下次改它要先等量删（D-015）
   - 归属：主 AI；必审（改 `app/build.gradle` + `app/src/main/python/android_entry.py`）
+- [ ] **BG-63 改了实现没回头改说明（PR #92 第 3 轮 🟢#1/#2）**
+  - ① `docs/evidence/20261206-0052-…:92` 的复现命令仍是 `grep OAS_DEV … | tail -1`；分段打印后它只拿到第 6 片（`part 6/6 …`），拼不出完整 JSON —— **恰好制造 §2.5 想防的那种「看起来被截断」误判**。改法：先 `sed -E 's/.*part [0-9]+\/[0-9]+ //' | tr -d '
+'` 再 `python3 -m json.tool`，并标注期望 `chars=3894 / rows=33`
+  - ② 同文件 §1.3 仍写「自检里加一段 `Log.i("OAS_DEV", PyRuntime.call("device_probe"))`」，而实现已改为切 700 字符分片 + `part i/n`
+  - 归属：主 AI；抽审（纯 `docs/`）；用户 2026-12-10 裁定「不修，记录即可」
 
 - [ ] **BG-48 wheel 检查脚本（tools/ 下）+ CHAQUOPY 文档**：查依赖能否进 APK（cp313/arm64 有无轮子）；把 `import java.io` 不成立、`assets.open()` 是 Java 流、相对导入 beyond top-level、`module/ocr/**` 被 exclude 等坑写成文档。**触发**：下次因打包失败卡住时
   - 恢复说明：2026-11-27 立单（分支 `docs/backlog-5-todos`/`73c3b24`），**未开 PR 即换棒、从未进 main**；2026-12-06 从该分支找回原文字，编号保持 BG-48~52（补上编号空洞）
