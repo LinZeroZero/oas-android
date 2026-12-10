@@ -291,8 +291,11 @@
   - 定标已做（2026-11-26 16:22，n=5 全冷启，证据 `docs/evidence/20261126-1622-BG-42-ocr-det-n5-timing.md`）：rec **132.3ms**（131.0–137.7，极稳）；det 端到端 **4104.2ms**（4047–4656）——**不是首跑开销**，而是每次调用常态。结论：**BG-42 升为 A（解禁 module/ocr/**）的前置条件**；下一步先给 det_probe 加分段计时分离 marshal / runDet / 后处理。
   - 分段计时（2026-11-26 16:33，n=3，证据 `docs/evidence/20261126-1633-BG-42-det-segment-timing.md`）：**pre 7.3 / marshal 18.0 / run 4015.3 / post 302.7 / rec 228.6 ms**。**口径**：`marshal` 仅 `tolist()`（纯 Python，不出语言边界）；`run` 段 = **跨语言编组 + ORT 推理，二者未分离** → 只能确定量级（编组+推理 ~4.0 s，占 87.6%（分母为中位数）），**不能断言「FloatBuffer 被证伪」或「真凶是 ORT」**。**下一步先做 32×32 极小输入分离**：run 仍 ~3 s ⇒ 编组/固定开销（FloatBuffer 重新为第一优先）；随尺寸明显降 ⇒ 算子（再试 threads / NNAPI / 降 `limit_side`）。post 300 ms 另行向量化。
   - **更新（2026-12-03）**：已加 `convertOnly` 把输入侧编组单独计时——**转换 ≈2.8–3.2 s（≈18 µs/元素，n=2）**，为第一优先项；`run` 仍含一次转换，ORT 约 0.6–2.1 s（只到量级）。证据 `docs/evidence/20261128-0151-BG-42-det-seg-timing.md`。**更正（2026-12-05）**：这个「0.6–2.1 s」是相减推算，已被直接测量推翻——`run` 热 122.7 / 冷 404.4 ms，见 `20261205-2326-BG-42-bytes-channel.md`。
-- [ ] **BG-43 真实阴阳师截图复验 OCR**：现只验过 PIL 合成数字图，中文/描边/复杂背景未验；需占机（用户给时点）
-  - 进展（2026-11-25 夜，proot ROI 级）：真机 2412×1080 截图，单 ROI 200×70 → 干净标签 0.73–0.79（`纳物库`/`阴阳寨` 精确），非文字区 ≤0.22 可用阈值过滤；整行 strip 必乱码。证据 `docs/evidence/20261125-2316-BG-43-real-onmyoji-screenshot-rec-roi.md`。**待办：APK 内复测**
+- [x] **BG-43 真实阴阳师界面复验 OCR**（**2026-12-10 于 APK 内跑通**，只截图**零点击**）
+  - 结果：登录/连接界面识别到 `用户` **0.9958**、`在连接服务器` **0.9974**、`0.0.647` 0.7681；`settled=true`，settle 1,799 / grab 28.6 / ocr 1,569 ms（含 TextSystem 首建）；证据 `docs/evidence/20261210-2308-BG-43-game-ocr-in-apk.md`
+  - 意义：**真实中文界面比合成图更容易识别**（合成图 0.70–0.82，真实界面 0.99）——推翻了「合成图分数低 ⇒ 真实场景更差」的隐忧
+  - 入口：完整档 + 哨兵 `files/oas/probe_game`（会启动游戏，不进日常自检）；**哨兵不自动删**
+  - **余项**：① 只验识别未验点击（真账号点击有副作用；耦合已在 BG-64 验）；② 画面是登录/连接中，**游戏内主界面（庭院）未验**；③ n=1；④ 单分辨率未验
 - [x] **BG-44 `SelfCheck` OCR probe 加开关**（**2026-12-10 完成**：`runAll(context, full=false)`，三项重探针（det 6 次/设备矩阵/闭环）包进 `if (full)`；默认档实测 `OAS_DET=0 OAS_DEV=0 OAS_LOOP=0 OAS_OCR=1`，完整档 `1/6/1/1`——证据 `docs/evidence/20261210-2226-BG-44-probe-switch.md`）
   - 触发：自检页「完整探针」按钮，或哨兵文件 `files/oas/probe_full`（脚本化用；**不会自动删**）
   - 余：完整档仍串行在同一协程、无进度条；报告不区分条目来源
@@ -303,3 +306,7 @@
   - ④ `SD_PATTERN="/sdcard/oas_*"` 仍是下划线：BG-65 的根因就是「下划线/连字符命名不一致」，需查 `/sdcard/oas-*` 是否存在；`AGENTS §5` 宜改为「oas 前缀（下划线/连字符都算）」
   - ⑤ BG-64 余项④ 的旧账已在本次就地销掉（原文见上）
   - 归属：主 AI；①⑤ 抽审（纯 docs）、②③④ 必审（`app/` + `tools/teardown.sh` + `AGENTS.md`）
+- [ ] **BG-68 evidence 里的复现命令没人校验，已经错了三次**：`docs/evidence/*.md` 的 ```sh 块靠作者自觉维护，改了实现（分段打印 #92、legacy 挪位 #89、探针分档 #96）后旧命令就静默失效——#96 之后默认档已不跑 `loop_probe`，而 `20261210-2103-…` 里仍是 `grep OAS_LOOP | tail -1`，照做必空
+  - 方向：给 `tools/gate.sh` 加一项 `--static` 检查——抽出 evidence 里 ```sh 块的命令，做**存在性/形态**校验（命令名在当前树里找得到、引用的 `tools/*.sh` 存在、提到 `OAS_*` 标签的必须在 `SelfCheck.kt`/`android_entry.py` 里有对应 `Log` 调用）；不真跑（真跑要设备）
+  - 反例判据：故意把某条 `grep OAS_LOOP` 改成一个已不存在的标签，gate 必须 FAIL；改回则 PASS
+  - 归属：主 AI；必审（改 `tools/gate.sh`）
