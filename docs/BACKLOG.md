@@ -264,7 +264,7 @@
   - 靶子从「整屏可点」改为**正中 360×200 方块**：v1 整屏可点时 `roi_diff` 只能证「点到了屏」，任意坐标都变色，反例不可构造（假阳性）
   - 踩坑三条：① 同包同 `taskAffinity` 让 `am start` 指定 display 失效、Activity 落回主屏（帧差恒 0）；② XML 注释里不能写 `--`；③ `dumpsys window|grep mCurrentFocus` 看不见虚拟屏，改用「两帧相同＝就绪」
   - 已清 `ENV_DISPLAY_ID`：`loop_probe` 的 `finally` 里 `os.environ.pop`（否则后续调用指向已销毁的 display）
-  - **余项**：① 靶子是自建界面，**阴阳师真实画面未验**（BG-43）；② OCR 仍错读（`1234`→`1/34`，0.703）；③ 只跑了 n=1，未做多轮/连点/长按/滑动；④ 探针使自检变长（BG-44）
+  - **余项**：① 靶子是自建界面，**阴阳师真实画面未验**（BG-43）；② OCR 仍错读（`1234`→`1/34`，0.703）；③ 只跑了 n=1，未做多轮/连点/长按/滑动；④ ~~探针使自检变长（BG-44）~~ → **已由 BG-44 解决**（默认档跳重探针）
 - [x] **BG-65 `tools/teardown.sh` 清不到 `oas-daemon.log`**（**2026-12-10 已修**：`TMP_PATTERN` 由 `/data/local/tmp/oas_*` 改为 `oas*`；反证：造 `oas-daemon.log` + 3 个 `oas_*.log` 后跑 teardown → 残留 **0**）
   - 原缺口：下划线通配匹配不到连字符文件名（上轮实测残留 367 B）
 - [ ] **BG-66 `loop_probe` 三处 nit（PR #94 第 2 轮 🟢#1/#2/#3）**
@@ -293,3 +293,10 @@
 - [x] **BG-44 `SelfCheck` OCR probe 加开关**（**2026-12-10 完成**：`runAll(context, full=false)`，三项重探针（det 6 次/设备矩阵/闭环）包进 `if (full)`；默认档实测 `OAS_DET=0 OAS_DEV=0 OAS_LOOP=0 OAS_OCR=1`，完整档 `1/6/1/1`——证据 `docs/evidence/20261210-2226-BG-44-probe-switch.md`）
   - 触发：自检页「完整探针」按钮，或哨兵文件 `files/oas/probe_full`（脚本化用；**不会自动删**）
   - 余：完整档仍串行在同一协程、无进度条；报告不区分条目来源
+- [ ] **BG-67 PR #96 遗留五条（检查表第 5 项 ⚠，用户裁定「不修只记录」）**
+  - ① 旧证据 `docs/evidence/20261210-2103-…:101` 的复现没跟上分档：默认档已不跑 `loop_probe`，`grep OAS_LOOP … | tail -1` 现在**必然空**，照做的人会误判「闭环回归」。同类第三次（前两次：#92 分段打印、#89 legacy 位置）
+  - ② 哨兵**只读不消费**：`isFull` 读了不删，忘了删就之后每次自检都跑重探针，把本单省下的开销又还回去 → 一次性语义（读后 `delete()`）或报告里插一条「本次为完整档」
+  - ③ `TMP_PATTERN=oas*` 放宽后也匹配**目录**：`rm -f` 不删目录、⑧ 的 `ls -d` 计数会把目录算成残留 → 将来出现 `oas_cache/` 就会假 FAIL；应 `rm -rf` + `find -maxdepth 1 -name 'oas*' -type f`
+  - ④ `SD_PATTERN="/sdcard/oas_*"` 仍是下划线：BG-65 的根因就是「下划线/连字符命名不一致」，需查 `/sdcard/oas-*` 是否存在；`AGENTS §5` 宜改为「oas 前缀（下划线/连字符都算）」
+  - ⑤ BG-64 余项④ 的旧账已在本次就地销掉（原文见上）
+  - 归属：主 AI；①⑤ 抽审（纯 docs）、②③④ 必审（`app/` + `tools/teardown.sh` + `AGENTS.md`）
