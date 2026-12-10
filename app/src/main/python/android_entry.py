@@ -880,6 +880,91 @@ def _finish_selftest(cache, checks, info, perf, fatal):
     return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+def loop_probe(display_id) -> str:
+    """L2 验收①：虚拟屏最小闭环 —— 抓帧 → det+rec → 点击 → 第二帧 ROI 复核。
+
+    靶子是 `LoopTargetActivity`（白底「OAS TAP TARGET」，点一下变红）。
+    判定用**点击点周围 ROI 的像素均值差**，不用整帧 md5（BG-34：静止画面也有 ~1.2% 天然抖动）。
+    """
+    try:
+        import json
+        import os
+        import time
+
+        import numpy as np
+
+        from module.device.method.android_impl import ENV_DISPLAY_ID, AndroidImpl
+        from ppocronnx.predict_system import TextSystem
+
+        os.environ[ENV_DISPLAY_ID] = str(int(display_id))
+
+        class _Impl(AndroidImpl):
+            # click_android 里会 self.sleep(0.05)；Device 基类才自带 sleep，这里补一个
+            def sleep(self, seconds):
+                time.sleep(seconds)
+
+        impl = _Impl()
+
+        t0 = time.perf_counter()
+        frame1 = impl.screenshot_android()
+        ms_grab = (time.perf_counter() - t0) * 1000.0
+
+        t1 = time.perf_counter()
+        system = TextSystem()
+        results = system.detect_and_ocr(frame1, drop_score=0.3)
+        ms_ocr = (time.perf_counter() - t1) * 1000.0
+
+        target = None
+        for r in results:
+            txt = (r.ocr_text or "").upper()
+            if "TAP" in txt or "TARGET" in txt:
+                target = r
+                break
+        if target is None and results:
+            target = results[0]        # 兜底：图上第一块文字，至少能验通道
+        if target is None:
+            return json.dumps({"ok": False, "err": "no text detected", "n_text": 0},
+                              ensure_ascii=False)
+
+        xs = [int(p[0]) for p in target.box]
+        ys = [int(p[1]) for p in target.box]
+        cx, cy = sum(xs) // len(xs), sum(ys) // len(ys)
+
+        t2 = time.perf_counter()
+        impl.click_android(cx, cy)
+        ms_tap = (time.perf_counter() - t2) * 1000.0
+
+        time.sleep(0.45)               # 等一次重绘
+        frame2 = impl.screenshot_android()
+
+        r = 28
+        h, w = frame1.shape[:2]
+        x0, x1 = max(0, cx - r), min(w, cx + r)
+        y0, y1 = max(0, cy - r), min(h, cy + r)
+        roi = float(np.abs(frame1[y0:y1, x0:x1].astype(np.int16)
+                           - frame2[y0:y1, x0:x1].astype(np.int16)).mean())
+        full = float(np.abs(frame1.astype(np.int16) - frame2.astype(np.int16)).mean())
+
+        return json.dumps({
+            "ok": roi > 5.0,           # 白→红 的 ROI 差约 100+，5.0 是很宽的阈值
+            "did": int(display_id),
+            "text": target.ocr_text,
+            "score": round(float(target.score or 0.0), 4),
+            "click": [cx, cy],
+            "n_text": len(results),
+            "roi_diff": round(roi, 2),
+            "full_diff": round(full, 2),
+            # 点击点像素原值：区分「没投递」与「投递了但控件不该变」
+            "px_before": [int(v) for v in frame1[min(h - 1, cy), min(w - 1, cx)][:3]],
+            "px_after": [int(v) for v in frame2[min(h - 1, cy), min(w - 1, cx)][:3]],
+            "ms": {"grab": round(ms_grab, 1), "ocr": round(ms_ocr, 1), "tap": round(ms_tap, 1)},
+            "frame": "%dx%d" % (w, h),
+        }, ensure_ascii=False)
+    except BaseException as exc:  # noqa: BLE001 —— 探针不许把自检搞崩
+        return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},
+                          ensure_ascii=False)
+
+
 def device_probe() -> str:
     """BG-49：`module/device` 逐模块 import 矩阵（在 APK 内跑）。
 

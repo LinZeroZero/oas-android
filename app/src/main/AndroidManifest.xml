@@ -33,6 +33,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
              </intent-filter>
          </activity>
+         <!-- 最小闭环靶子：白底大字，点击变色。只在 loop_probe 里被拉起（不导出于外部）。
+             taskAffinity 置空 = 不并入主屏已有的任务；否则用 am start 指定 display 时会被
+             拉回 display 0（2026-12-10 实测：mCurrentFocus 落在 mDisplayId=0，帧差恒 0）。 -->
+         <activity
+             android:name=".LoopTargetActivity"
+             android:exported="false"
+             android:taskAffinity=""
+             android:resizeableActivity="true"
+             android:theme="@style/Theme.MyApplication" />
 
          <!-- 最小保活前台服务：只保活 app 进程 + 持 WakeLock，不管 daemon 生命周期。
               Android 14+ 必须声明 foregroundServiceType；用 specialUse（保活无更贴切的类别），
