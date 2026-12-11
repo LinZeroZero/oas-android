@@ -44,10 +44,18 @@ chmod -x "$BADFILE" 2>/dev/null || true
 check "$(inner)" shell-syntax '[S1] 语法错脚本'
 rm -f "$BADFILE"
 
-# ---- [S3] 孤儿：把 fetch_vendor 的遍历退回“只认一个补丁” ----
+# ---- [S3] 孤儿：把 fetch_vendor.sh 换成一个“只认一个补丁”的桩（整文件替换，rows 不动源码字面）
+#      受评审 #108 🟡#1：以前用 sed 改那行循环，等价重构（把 `| sort` 改 `| sort -r`）就会变异打空，
+#      而报错写成「期望 GATE: FAIL orphan-patch，实际 GATE: PASS」——把「变异没打中」误报成「门禁没牙」。
+#      整文件替换与字面实现解耦，模拟的正是历史回归（只认 oas-3.13）。
 FVBAK=$(mktemp)
 cp tools/fetch_vendor.sh "$FVBAK"
-sed -i 's#for pf in $(ls -1 "$PATCH_DIR"/\*.patch 2>/dev/null | sort); do#for pf in patches/oas-3.13.patch; do#' tools/fetch_vendor.sh
+cat > tools/fetch_vendor.sh <<'STUB'
+#!/bin/sh
+# selfproof 桩：只认一个补丁，其余变成“孤儿”
+echo "[vendor] patch  patches/oas-3.13.patch 已应用"
+exit 0
+STUB
 check "$(inner)" orphan-patch '[S3] 补丁失去消费者'
 cp "$FVBAK" tools/fetch_vendor.sh && rm -f "$FVBAK" && FVBAK=""
 

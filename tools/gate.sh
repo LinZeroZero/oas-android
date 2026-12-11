@@ -5,6 +5,9 @@
 #   bash tools/gate.sh --device   # 额外再跑 ③cv_selftest ④四段保活（要装机 + root）
 #   bash tools/gate.sh --static   # 云端 CI 用：跳过①②③④（没有 Android SDK），
 #                                 # 只跑 bash -n tools/*.sh + ⑤硬约束/AGP
+#   bash tools/gate.sh --static --fast
+#                                 # 同上，但跳过 [S5] 门禁自证（三次内层 gate，≈40 s）。
+#                                 # 只给本地快速循环用；提交/合并前必须跑一次不带 --fast 的。
 #
 # 末行固定输出 `GATE: PASS` 或 `GATE: FAIL <项名>`，便于直接当提交前的判据。
 # 每项固定打印一行 `[n/12] OK|SKIP|FAIL ...`。
@@ -34,16 +37,18 @@ CACHE_DEVICE=/data/user/0/$PKG/files/oas/cache
 
 DEVICE=0
 STATIC=0
+FAST=0
 for arg in "$@"; do
     case "$arg" in
         --device) DEVICE=1 ;;
         --static) STATIC=1 ;;
+        --fast) FAST=1 ;;
         -h|--help|help)
             sed -n '2,12p' "$0"
             exit 0
             ;;
         *)
-            echo "未知参数: $arg（支持 --device / --static）" >&2
+            echo "未知参数: $arg（支持 --device / --static / --fast）" >&2
             exit 2
             ;;
     esac
@@ -204,6 +209,8 @@ if [ "$STATIC" = "1" ]; then
     fi
 
     # ---------------------------------------------------------------- #
+    # 编号说明：[S2] 有意空缺——原 `[S]` 改名 `[S1]` 时，「引用存在性」并入既有第 9 项，未单独重建。
+
     # [S3] 无孤儿产物：跑一遍 fetch_vendor --check，要求输出里出现**每个** patches/*.patch 的文件名。
     #      为什么不用 grep：脚本里写着 `patches/*.patch` 这个 glob 时，任何文件名都能被 grep 匹配到，
     #      检查就成了空壳（第一版就是这样，造个孤儿补丁也照样 PASS）。
@@ -230,8 +237,19 @@ if [ "$STATIC" = "1" ]; then
         NAPPLIED=0
         CHKP="fetch_vendor.sh 不存在"
     fi
+    UNN=$((NPATCH - NAPPLIED))
+    # 未应用并不总是问题：云端 CI 没有 vendor，补丁必然全部未应用。
+    # 同理，有 vendor 却未应用 = 真问题（BG-75：strip_level/顺序），必须能一眼分开。
+    HINT=""
+    if [ "$UNN" -gt 0 ]; then
+        if [ -d vendor/oas ] && [ -f vendor/oas/README.md ]; then
+            HINT="，有 vendor 却未应用＝需排查"
+        else
+            HINT="，无 vendor（CI）时正常"
+        fi
+    fi
     if [ -z "$ORPH" ]; then
-        echo "[S3]  OK    ${NPATCH} 个补丁均被 fetch_vendor 识别（实跑 --check：applied ${NAPPLIED} / 其它 $((NPATCH - NAPPLIED))）"
+        echo "[S3]  OK    ${NPATCH} 个补丁均被 fetch_vendor 识别（实跑 --check：applied ${NAPPLIED} / 未应用 ${UNN}${HINT}）"
     else
         echo "[S3]  FAIL  fetch_vendor --check 未识别:$ORPH"
         printf '%s\n' "$CHKP" | tail -3 | sed 's/^/       | /'
@@ -264,7 +282,9 @@ if [ "$STATIC" = "1" ]; then
     #      代价：三次内层 gate ≈ 40 s。要快速本地循环可 `OAS_GATE_SELFPROOF=0` 跳过——
     #      跳过会**打印可见的 SKIP 行**（不许静默）。
     # ---------------------------------------------------------------- #
-    if [ "${OAS_GATE_SELFPROOF:-1}" = "0" ]; then
+    if [ "$FAST" = "1" ]; then
+        echo "[S5]  SKIP  --fast（未做门禁自证；提交/合并前跑一次完整 gate）"
+    elif [ "${OAS_GATE_SELFPROOF:-1}" = "0" ]; then
         echo "[S5]  SKIP  OAS_GATE_SELFPROOF=0（未做门禁自证）"
     elif [ -f tools/test_gate_items.sh ]; then
         if out=$(bash tools/test_gate_items.sh 2>&1); then
