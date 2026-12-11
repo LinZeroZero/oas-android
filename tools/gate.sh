@@ -197,11 +197,47 @@ if [ "$STATIC" = "1" ]; then
         bash -n "$f" 2>/dev/null || SYNTAX_BAD="$SYNTAX_BAD $f"
     done
     if [ -z "$SYNTAX_BAD" ]; then
-        echo "[S]   OK    bash -n $(ls tools/*.sh 2>/dev/null | wc -l) 个脚本通过"
+        echo "[S1]  OK    bash -n $(ls tools/*.sh 2>/dev/null | wc -l) 个脚本通过"
     else
-        echo "[S]   FAIL  bash -n 语法错误:$SYNTAX_BAD"
+        echo "[S1]  FAIL  bash -n 语法错误:$SYNTAX_BAD"
         fail "shell-syntax"
     fi
+
+    # ---------------------------------------------------------------- #
+    # [S3] 无孤儿产物：跑一遍 fetch_vendor --check，要求输出里出现**每个** patches/*.patch 的文件名。
+    #      为什么不用 grep：脚本里写着 `patches/*.patch` 这个 glob 时，任何文件名都能被 grep 匹配到，
+    #      检查就成了空壳（第一版就是这样，造个孤儿补丁也照样 PASS）。只有“真跑一遍看它认不认”才有牙。
+    ORPH=""
+    if [ -f tools/fetch_vendor.sh ]; then
+        CHKP=$(bash tools/fetch_vendor.sh --check 2>&1 || true)
+        for p in patches/*.patch; do
+            [ -f "$p" ] || continue
+            base=$(basename "$p")
+            printf '%s' "$CHKP" | grep -qF "$base" || ORPH="$ORPH $base"
+        done
+    else
+        ORPH=" fetch_vendor.sh 缺失"
+    fi
+    if [ -z "$ORPH" ]; then
+        echo "[S3]  OK    $(ls patches/*.patch 2>/dev/null | wc -l) 个补丁均被 fetch_vendor 识别（实跑 --check）"
+    else
+        echo "[S3]  FAIL  fetch_vendor --check 未识别:$ORPH"
+        fail "orphan-patch"
+    fi
+
+    # ---------------------------------------------------------------- #
+    # [S4] 工具自测：失败必须显形（占位符/回退值不得返回 0）
+    # ---------------------------------------------------------------- #
+    for t in tools/test_approve.sh tools/test_pr_ops.sh; do
+        [ -f "$t" ] || continue
+        if out=$(bash "$t" 2>&1); then
+            echo "[S4]  OK    $(basename "$t")"
+        else
+            echo "[S4]  FAIL  $(basename "$t")"
+            printf '%s\n' "$out" | tail -3
+            fail "selftest:$(basename "$t")"
+        fi
+    done
 fi
 
 # ---------------------------------------------------------------- #
