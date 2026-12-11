@@ -880,6 +880,25 @@ def _finish_selftest(cache, checks, info, perf, fatal):
     return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+def _ocr_api_smoke():
+    """用 OAS 自己的 `Digit` 走一次真实代码路径（构造 + 纯函数后处理）。
+
+    为什么只到这一步：`BaseCor.ocr()` 需要 config/模型/截图，那是端到端的事；
+    而「能不能构造、后处理对不对」已经能证明模块**可用而不只是可 import**。
+    """
+    try:
+        from module.ocr.sub_ocr import Digit
+        obj = Digit(name='smoke', mode='full', method='default',
+                    roi=(0, 0, 10, 10), area=(0, 0, 10, 10), keyword='')
+        # after_process 是纯函数：先把 OCR 常见错读（I→1、O→0）替换，再只留数字
+        out = obj.after_process('I234')
+        # after_process 会把结果转成 int（实测返回 1234），所以按 str 比较
+        return {"ok": str(out) == '1234', "cls": type(obj).__name__, "ret_type": type(out).__name__,
+                "after_process('I234')": out}
+    except BaseException as exc:  # noqa: BLE001
+        return {"ok": False, "err": "%s: %s" % (type(exc).__name__, str(exc)[:80])}
+
+
 def ocr_modules_probe() -> str:
     """BG-72：`module/ocr` 逐模块 import 矩阵（与 BG-49 的 device 矩阵同格式）。
 
@@ -928,6 +947,7 @@ def ocr_modules_probe() -> str:
             "ok_n": sum(1 for r in rows if r["ok"]),
             "missing_top": dict(sorted(missing.items(), key=lambda kv: -kv[1])),
             "rows": rows,
+            "api": _ocr_api_smoke(),
         }, ensure_ascii=False)
     except Exception as exc:  # noqa: BLE001
         return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},

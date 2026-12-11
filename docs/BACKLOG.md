@@ -72,10 +72,10 @@
   - 归属：主 AI；抽审（纯 docs）
   - 扩展（PR #80）：`AGENTS.md` 与 `tools/*.sh` 同样不在 ⑨ 扫描面（⑨ 只枚举 `README.md` + `docs/*.md`）→ AGENTS 里写的 `bash tools/teardown.sh` 改名/移动后无人发现
   - 扩展（PR #82）：⑨ 只枚举 `README.md` + `docs/*.md`，⑤ 只扫 `.github/` 下代码类扩展名（不含 `.md`）→ `.github/**/*.md` 里新增的仓内引用（如 PR 模板里的 `tools/gate.sh`/`AGENTS.md`）同样永不校验
-- [ ] **BG-72 `module/ocr` 解禁前置：`zerorpc` shim + `cn2an`**（矩阵已测 2026-12-11）
-  - 结果：6 模块仅 **2 可加载**（`ppocr`/`utils`）；卡 `zerorpc`（3：`base_ocr`/`models`/`rpc`）与 `cn2an`（1：`sub_ocr`）；证据 `docs/evidence/20261211-2014-BG-72-ocr-modules-matrix.md`
-  - 定性：`zerorpc` 仅在 `rpc.py:12` 顶部 import、函数体内才用于「OCR 独立进程」路径，且 `ModelProxy` **不继承**它 ⇒ App 内可用**空模块 shim**（调用即抛带说明的 RuntimeError，防误用）；`cn2an` 做中文数字转换、**真需要**，纯 Python 大概率可 pip 装
-  - 动作：① 加 `zerorpc.py` shim ② `pip install cn2an` 试装 ③ 6/6 后正式删掉 `exclude module/ocr/**` 并跑一次 OAS 自己的 `Full`/`Single`
+- [x] **BG-72 `module/ocr` 解禁（2026-12-11 完成）**：6/6 可加载，且 OAS 自己的 `Digit` 可构造、`after_process('I234')` → `1234`（int）；证据 `docs/evidence/20261211-2147-BG-72-ocr-unexcluded.md`
+  - 三个卡点：`zerorpc` → 空 shim（`app/src/main/python/zerorpc.py`）；`cn2an` → Chaquopy 有轮子（0.5.24 + proces）；`deploy` → **vendor 补丁** `patches/bg72-server-init-deploy-optional.patch`（`module/server/__init__.py` 的 deploy.logger 改成 try/except）
+  - **踩坑**：`exclude` 写在 `python{}` 块里对**整组源根**生效，所以 app 侧同名包（`app/src/main/python/deploy/`）也会被一起排除 ⇒ 覆盖被 exclude 的 vendor 目录只能走 `patches/`
+  - **余**：未调 `BaseCor.ocr()`（需 config+模型+截图）；`module/config` 仍缺 pydantic；APK 69.4→**85.6 MB**；`deploy` 只补了 logger，其它 `deploy.*` 仍不可用
 - [ ] **BG-73 PR #102 遗留三条**
   - ① `ocr_modules_probe` 的 `find_spec("module.ocr")` 不够硬：`module/`、`module/ocr/` 都**没有 `__init__.py`（namespace package）**，只要目录在就算成立 ⇒ 将来若只 exclude 部分文件或保留空目录，会把「没打包」误报成「缺包」，正好背离证据 §4 想防的误读。改判具体模块（`find_spec("module.ocr.base_ocr")`）或判某个必然存在的文件
   - ② 证据 §5 没点明关键事实：`module/ocr/ppocr.py` 就是 `class TextSystem(ppocronnx.predict_system.TextSystem)` ⇒ 解禁后 OAS 的 `Full`/`Single` 会自动**复用我们的 shim**，不会引入第二套 OCR。这是「解禁风险低」的核心论据，应补一句

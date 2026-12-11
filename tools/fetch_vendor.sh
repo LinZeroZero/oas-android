@@ -26,7 +26,9 @@ ROOT=$(cd "$HERE/.." && pwd)
 cd "$ROOT" || exit 2
 
 VENDOR="vendor/oas"
-PATCH="patches/oas-3.13.patch"
+# 补丁目录：patches/*.patch 全部按文件名顺序应用（评审 #104 🟡#1：此前只硬编码
+# oas-3.13.patch，另两个补丁没有重放入口 ⇒ “入库以便重放”不成立）。
+PATCH_DIR="patches"
 REF_FILE="$VENDOR/.oas-ref"
 
 MODE="fetch"
@@ -46,15 +48,24 @@ done
 
 say() { echo "[vendor] $1"; }
 
+strip_level() {
+    # `--- a/vendor/...` → -p1；`+++ vendor/oas/...` 或 `--- /tmp/x.orig` → -p0
+    if head -1 "$1" | grep -q '^--- a/'; then echo 1; else echo 0; fi
+}
+
 patch_state() {
-    # 输出：applied | pending | broken | missing
-    # 注意必须用 -p0：本仓库的补丁头是 `--- /tmp/utils.py.orig` / `+++ vendor/oas/...`，
-    # 默认 -p1 会把路径削成 oas/module/... 然后报 "No such file or directory"。
-    if [ ! -f "$PATCH" ]; then
+    # 输出：applied | pending | broken | missing（参数=补丁文件）
+    # strip level 自动判：本仓 oas-3.13.patch 是 `+++ vendor/oas/...`（-p0），
+    # p0b / bg72 两个是 git 风格 `--- a/vendor/...`（-p1）。
+    f="$1"
+    if [ ! -f "$f" ]; then
         echo "missing"
-    elif git apply -p0 --check --reverse "$PATCH" >/dev/null 2>&1; then
+        return
+    fi
+    p=$(strip_level "$f")
+    if git apply -p"$p" --check --reverse "$f" >/dev/null 2>&1; then
         echo "applied"
-    elif git apply -p0 --check "$PATCH" >/dev/null 2>&1; then
+    elif git apply -p"$p" --check "$f" >/dev/null 2>&1; then
         echo "pending"
     else
         echo "broken"
@@ -76,14 +87,15 @@ if [ "$MODE" = "check" ]; then
         say "repo   vendor/oas 不是 git 仓库（无法追溯 pin，建议重跑 fetch）"
         BAD=1
     fi
-    ST=$(patch_state)
-    case "$ST" in
-        applied) say "patch  $PATCH 已应用" ;;
-        pending|broken|missing)
-            say "patch  $PATCH 未应用（$ST）"
+    for pf in $(ls -1 "$PATCH_DIR"/*.patch 2>/dev/null | sort); do
+        ST=$(patch_state "$pf")
+        if [ "$ST" = "applied" ]; then
+            say "patch  $pf 已应用"
+        else
+            say "patch  $pf 未应用（$ST）"
             BAD=1
-            ;;
-    esac
+        fi
+    done
     if [ -f "$REF_FILE" ]; then
         say "pin    $(tr '\n' ' ' <"$REF_FILE" | sed 's/  */ /g')"
     else
@@ -128,20 +140,25 @@ git -C "$VENDOR" reset --hard -q FETCH_HEAD || exit 1
 # 上游的工作树必须干净：本地临时文件（含旧的补丁残渣）一律清掉
 git -C "$VENDOR" clean -xdfq || exit 1
 
-ST=$(patch_state)
-if [ "$ST" = "applied" ]; then
-    say "补丁已在（reset 后仍 applied，说明上游已自带）→ 跳过"
-elif [ "$ST" = "pending" ]; then
-    if git apply -p0 "$PATCH"; then
-        say "补丁已应用: $PATCH"
+FAILP=""
+for pf in $(ls -1 "$PATCH_DIR"/*.patch 2>/dev/null | sort); do
+    ST=$(patch_state "$pf")
+    pfx="-p$(strip_level "$pf")"
+    if [ "$ST" = "applied" ]; then
+        say "补丁已在: $pf（reset 后仍 applied，说明上游已自带）→ 跳过"
+    elif [ "$ST" = "pending" ]; then
+        if git apply $pfx "$pf"; then
+            say "补丁已应用: $pf ($pfx)"
+        else
+            say "打补丁失败: $pf（上游结构变了？先 git apply --check 看冲突）"
+            FAILP="$FAILP $pf"
+        fi
     else
-        say "打补丁失败: $PATCH（上游结构变了？先 git apply --check 看冲突）"
-        exit 1
+        say "补丁状态异常（$ST）: $pf（可能上游已含等价修改，需人工核对）"
+        FAILP="$FAILP $pf"
     fi
-else
-    say "补丁状态异常（$ST）：可能上游已包含等价修改，需人工核对 $PATCH"
-    exit 1
-fi
+done
+[ -z "$FAILP" ] || { say "有补丁未落: $FAILP"; exit 1; }
 
 COMMIT=$(git -C "$VENDOR" rev-parse HEAD)
 {
@@ -149,7 +166,8 @@ COMMIT=$(git -C "$VENDOR" rev-parse HEAD)
     echo "ref=$REF"
     echo "commit=$COMMIT"
     echo "fetched_at=$(date -Iseconds)"
-    echo "patch=$PATCH"
+    echo "patches=$(ls -1 "$PATCH_DIR"/*.patch 2>/dev/null | tr "
+" " ")"
 } >"$REF_FILE"
 
 say "OK commit=$COMMIT ref=$REF"

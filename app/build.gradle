@@ -66,8 +66,7 @@ android {
                 srcDirs += ['../vendor/oas']
                 exclude 'tasks/**'
                 exclude 'module/gui/**'
-                // BG-72 矩阵已测：6 模块中 2 可加载，卡 zerorpc(3)/cn2an(1)；解禁需先补这两个，故仍 exclude。
-                exclude 'module/ocr/**'
+                // BG-72：已补 zerorpc 空 shim + 装 cn2an，正式解禁（矩阵见 docs/evidence/20261211-2014-…）
                 exclude 'module/daemon/**'
                 // BG-49：2026-12-06 放开 module/device/**，先只做 import 矩阵（不实例化、不连设备）
                 // 已知它会拉 adbutils/uiautomator2/cv2/lxml —— 探针就是用来量化这些缺口的
@@ -111,6 +110,8 @@ chaquopy {
             // 不加 decorator：module/base/retry.py 对它有 except ImportError 降级分支。
             // 注意：不要加 pydantic / onnxruntime / av / PySide6（无 cp313/arm64 轮子，加了必炸）
             install "rich"
+            // BG-72：module/ocr/sub_ocr.py 用 cn2an 做中文数字→阿拉伯（如「十连」→10）
+            install "cn2an"
         }
     }
 }
