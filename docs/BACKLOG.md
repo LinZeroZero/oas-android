@@ -93,7 +93,7 @@
   - **已闭环（PR #86）**：`ready`/`merge` 加同一道闸——最新一条 `REVIEW:` 评论不是 `REVIEW: APPROVE @<headRefOid>` 则 `PR: FAIL no-approve`；回归 `bash tools/test_approve.sh`（11 例）
 - [ ] **BG-56 `tools/teardown.sh:18` 注释把 proot 的 rc 标成「真机实测 rc=2」**：设备（toybox 0.8.9）实测 `ls -d` 无匹配 rc=**1**，GNU coreutils 9.4 才是 2；⑧ 的 sentinel 逻辑不依赖该值，故只错在注释结论（2026-11-30 因 PR #79 的 D-034 理由反查发现）
   - 归属：主 AI；必审（改 `tools/teardown.sh` 注释）
-- [ ] **BG-57 `tools/test_approve.sh` 没被任何门禁调用**：11 例回归只能靠人记得跑——`gate.sh --static` 对它只做 `bash -n`，CI 也只跑 gate，`pr.sh` 再改而没人跑就会静默腐坏
+- [x] **BG-57 `tools/test_approve.sh` 没被任何门禁调用**（**2026-12-11 已接**：`gate.sh` 新增 `[S4] 工具自测`，会跑 `test_approve.sh` 与 `test_pr_ops.sh`，失败即 `fail selftest:*`）
   - 方向：`gate.sh --static` 加一项（缺 `jq` 时打印 SKIP 计 PASS），或先挂到 `.githooks/pre-push`
   - 归属：主 AI；必审（改 `tools/gate.sh` 或 `.githooks/`）
   - 来源：PR #86 第 5 轮 💡#1
@@ -332,3 +332,4 @@
   - 方向：给 `tools/gate.sh` 加一项 `--static` 检查——抽出 evidence 里 ```sh 块的命令，做**存在性/形态**校验（命令名在当前树里找得到、引用的 `tools/*.sh` 存在、提到 `OAS_*` 标签的必须在 `SelfCheck.kt`/`android_entry.py` 里有对应 `Log` 调用）；不真跑（真跑要设备）
   - 反例判据：故意把某条 `grep OAS_LOOP` 改成一个已不存在的标签，gate 必须 FAIL；改回则 PASS
   - 归属：主 AI；必审（改 `tools/gate.sh`）
+  - **进度（2026-12-11）**：已落 `[S3]`（孤儿补丁：实跑 `fetch_vendor --check` 要求列出每个补丁）与 `[S4]`（工具自测：占位符必须非零退出）；**仍余**「命令里引用的 `OAS_*` 标签在源码中存在」这类符号级校验，以及 evidence ```sh 块的形态检查
