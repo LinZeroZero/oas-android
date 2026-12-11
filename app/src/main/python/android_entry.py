@@ -935,8 +935,10 @@ def game_probe(display_id) -> str:
                     "s": round(float(item.score or 0.0), 4),
                     "box": [min(xs), min(ys), max(xs), max(ys)],
                 })
+            # ok 必须有语义：上一版恒为 true（只要不抛异常），于是「黑屏/无文字」也会显示成功。
+            # 现在 ok = 画面稳定（视角确认）且确实检出文字。
             return json.dumps({
-                "ok": True,
+                "ok": bool(settled and len(results) > 0),
                 "did": int(display_id),
                 "settled": settled,
                 "n_text": len(results),
