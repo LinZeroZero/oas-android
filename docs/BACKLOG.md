@@ -91,6 +91,11 @@
   - ③ **`strip_level` 只看补丁第一行**：混合风格（部分 `--- a/`、部分绝对路径）会误判 level；好在会 FAIL 而非静默应用错位。当前三个补丁均单一风格
   - ④ （上轮遗留 💡）APK **69.4→85.6 MB** 归因仍是「cn2an/proces 及 numpy/pillow 重装」混写，压体积前需拆开量一次
   - 归属：主 AI；①②③ 必审（改 `tools/fetch_vendor.sh` / 改补丁名）、④ 抽审（量体积）
+- [ ] **BG-76 门禁自身的三个边角（PR #105 第 1 轮 🟢×3）**
+  - ① **`[S4]` 只判退出码 → 「跳过」长得像「通过」**：`test_approve.sh` 缺 `jq` 时是 `SKIP` + `exit 0`，于是 `[S4] OK`。这跟 `[S3]` 第一版 grep 空壳是同一类病（没测也算过）。应捕获输出，含 `SKIP` 时打印 `[S4] SKIP` 并 `fail`
+  - ② **`[S3]` 只认名字不认状态**：补丁被判 `broken` 时 `fetch_vendor --check` 也会打印它的文件名 → S3 仍 OK。设计上只管「孤儿」没错，但文案「均被识别」容易被读成「补丁都对」。应带状态摘要（applied/broken 计数），broken>0 至少降为警告
+  - ③ **`[S3]` 吞掉 fetch_vendor 的失败原因**：`CHKP=$(… || true)` 后若 fetch_vendor 异常退出且未打印文件名，gate 只显示「未识别: x.patch」，看不到原始错误；S4 有 `printf … | tail -3`，S3 没有
+  - 归属：主 AI；必审（改 `tools/gate.sh`）
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
