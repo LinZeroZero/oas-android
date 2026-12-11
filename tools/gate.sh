@@ -5,6 +5,9 @@
 #   bash tools/gate.sh --device   # 额外再跑 ③cv_selftest ④四段保活（要装机 + root）
 #   bash tools/gate.sh --static   # 云端 CI 用：跳过①②③④（没有 Android SDK），
 #                                 # 只跑 bash -n tools/*.sh + ⑤硬约束/AGP
+#   bash tools/gate.sh --static --fast
+#                                 # 同上，但跳过 [S5] 门禁自证（三次内层 gate，≈40 s）。
+#                                 # 只给本地快速循环用；提交/合并前必须跑一次不带 --fast 的。
 #
 # 末行固定输出 `GATE: PASS` 或 `GATE: FAIL <项名>`，便于直接当提交前的判据。
 # 每项固定打印一行 `[n/12] OK|SKIP|FAIL ...`。
@@ -34,16 +37,18 @@ CACHE_DEVICE=/data/user/0/$PKG/files/oas/cache
 
 DEVICE=0
 STATIC=0
+FAST=0
 for arg in "$@"; do
     case "$arg" in
         --device) DEVICE=1 ;;
         --static) STATIC=1 ;;
+        --fast) FAST=1 ;;
         -h|--help|help)
             sed -n '2,12p' "$0"
             exit 0
             ;;
         *)
-            echo "未知参数: $arg（支持 --device / --static）" >&2
+            echo "未知参数: $arg（支持 --device / --static / --fast）" >&2
             exit 2
             ;;
     esac
@@ -204,40 +209,95 @@ if [ "$STATIC" = "1" ]; then
     fi
 
     # ---------------------------------------------------------------- #
+    # 编号说明：[S2] 有意空缺——原 `[S]` 改名 `[S1]` 时，「引用存在性」并入既有第 9 项，未单独重建。
+
     # [S3] 无孤儿产物：跑一遍 fetch_vendor --check，要求输出里出现**每个** patches/*.patch 的文件名。
     #      为什么不用 grep：脚本里写着 `patches/*.patch` 这个 glob 时，任何文件名都能被 grep 匹配到，
-    #      检查就成了空壳（第一版就是这样，造个孤儿补丁也照样 PASS）。只有“真跑一遍看它认不认”才有牙。
+    #      检查就成了空壳（第一版就是这样，造个孤儿补丁也照样 PASS）。
+    #      BG-76②③：现在同时打印状态摘要（applied/其它），并在失败时回显 fetch_vendor 的末几行——
+    #      以前 `|| true` 会把它的报错吞掉，排障得再手跑一遍。
     ORPH=""
     if [ -f tools/fetch_vendor.sh ]; then
         CHKP=$(bash tools/fetch_vendor.sh --check 2>&1 || true)
+        NPATCH=0
+        NAPPLIED=0
         for p in patches/*.patch; do
             [ -f "$p" ] || continue
+            NPATCH=$((NPATCH + 1))
             base=$(basename "$p")
-            printf '%s' "$CHKP" | grep -qF "$base" || ORPH="$ORPH $base"
+            if ! printf '%s' "$CHKP" | grep -qF "$base"; then
+                ORPH="$ORPH $base"
+            elif printf '%s' "$CHKP" | grep -F "$base" | grep -q '已应用'; then
+                NAPPLIED=$((NAPPLIED + 1))
+            fi
         done
     else
         ORPH=" fetch_vendor.sh 缺失"
+        NPATCH=0
+        NAPPLIED=0
+        CHKP="fetch_vendor.sh 不存在"
+    fi
+    UNN=$((NPATCH - NAPPLIED))
+    # 未应用并不总是问题：云端 CI 没有 vendor，补丁必然全部未应用。
+    # 同理，有 vendor 却未应用 = 真问题（BG-75：strip_level/顺序），必须能一眼分开。
+    HINT=""
+    if [ "$UNN" -gt 0 ]; then
+        if [ -d vendor/oas ] && [ -f vendor/oas/README.md ]; then
+            HINT="，有 vendor 却未应用＝需排查"
+        else
+            HINT="，无 vendor（CI）时正常"
+        fi
     fi
     if [ -z "$ORPH" ]; then
-        echo "[S3]  OK    $(ls patches/*.patch 2>/dev/null | wc -l) 个补丁均被 fetch_vendor 识别（实跑 --check）"
+        echo "[S3]  OK    ${NPATCH} 个补丁均被 fetch_vendor 识别（实跑 --check：applied ${NAPPLIED} / 未应用 ${UNN}${HINT}）"
     else
         echo "[S3]  FAIL  fetch_vendor --check 未识别:$ORPH"
+        printf '%s\n' "$CHKP" | tail -3 | sed 's/^/       | /'
         fail "orphan-patch"
     fi
 
     # ---------------------------------------------------------------- #
     # [S4] 工具自测：失败必须显形（占位符/回退值不得返回 0）
+    #      BG-76①：SKIP 不得算通过——`test_approve.sh` 缺 jq 时会打印 SKIP 并 exit 0，
+    #      那与「没测」等价；这里把它判红，逼环境装齐依赖。
     # ---------------------------------------------------------------- #
     for t in tools/test_approve.sh tools/test_pr_ops.sh; do
         [ -f "$t" ] || continue
         if out=$(bash "$t" 2>&1); then
-            echo "[S4]  OK    $(basename "$t")"
+            if printf '%s' "$out" | grep -qiE '^SKIP|SKIP:'; then
+                echo "[S4]  SKIP  被跳过不算测过（$(basename "$t")）：$(printf '%s' "$out" | grep -i SKIP | head -1)"
+                fail "selftest-skip"
+            else
+                echo "[S4]  OK    $(basename "$t")"
+            fi
         else
             echo "[S4]  FAIL  $(basename "$t")"
-            printf '%s\n' "$out" | tail -3
+            printf '%s\n' "$out" | tail -3 | sed 's/^/       | /'
             fail "selftest:$(basename "$t")"
         fi
     done
+
+    # ---------------------------------------------------------------- #
+    # [S5] 门禁自证（BG-77）：对 [S1]/[S3]/[S4] 各造一个必然变红的反例，跑内层 gate 断言它 FAIL。
+    #      代价：三次内层 gate ≈ 40 s。要快速本地循环可 `OAS_GATE_SELFPROOF=0` 跳过——
+    #      跳过会**打印可见的 SKIP 行**（不许静默）。
+    # ---------------------------------------------------------------- #
+    if [ "$FAST" = "1" ]; then
+        echo "[S5]  SKIP  --fast（未做门禁自证；提交/合并前跑一次完整 gate）"
+    elif [ "${OAS_GATE_SELFPROOF:-1}" = "0" ]; then
+        echo "[S5]  SKIP  OAS_GATE_SELFPROOF=0（未做门禁自证）"
+    elif [ -f tools/test_gate_items.sh ]; then
+        if out=$(bash tools/test_gate_items.sh 2>&1); then
+            echo "[S5]  OK    门禁自证 3/3（[S1]/[S3]/[S4] 均可被反例打红）"
+        else
+            echo "[S5]  FAIL  门禁自证"
+            printf '%s\n' "$out" | tail -6 | sed 's/^/       | /'
+            fail "gate-selfproof"
+        fi
+    else
+        echo "[S5]  FAIL  缺 tools/test_gate_items.sh（BG-77）"
+        fail "gate-selfproof-missing"
+    fi
 fi
 
 # ---------------------------------------------------------------- #
