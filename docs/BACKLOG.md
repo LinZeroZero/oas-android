@@ -92,10 +92,10 @@
   - ④ （上轮遗留 💡）APK **69.4→85.6 MB** 归因仍是「cn2an/proces 及 numpy/pillow 重装」混写，压体积前需拆开量一次
   - 归属：主 AI；①②③ 必审（改 `tools/fetch_vendor.sh` / 改补丁名）、④ 抽审（量体积）
 - [x] **BG-76 门禁自身的三个边角（2026-12-11 完成）**：① `[S4]` 命中 `SKIP` 即 `fail selftest-skip`（变异测试：让 selftest 输出 SKIP → `GATE: FAIL selftest-skip`，还原 → PASS）；② `[S3]` 输出带 `applied N / 其它 M` 摘要；③ `[S3]` 失败分支 `tail -3` 回显 fetch_vendor 原始输出
-  - **余**：② 的「`broken>0` 单独告警」未做，只归入「其它」计数；未构造 broken 反例
+  - ② 已读到底（PR #108 第 1 轮）：提示按「有/无 vendor + 是否真未应用」两档，分支已实测；仍缺「提示分档」自身的归档反例
   - 证据 `docs/evidence/20261211-2359-BG-76-77-gate-selfproof.md`
 - [x] **BG-77 门禁第 3 层已固化（2026-12-11 完成）**：新增 `tools/` 下反例脚本（`test_gate_items`），对 `[S1]/[S3]/[S4]` 各造一个必然变红的反例并断言 `GATE: FAIL <项名>`；由 gate 新项 **`[S5]`** 调用
-  - 实跑：`GATE-SELFPROOF: PASS（3/3）`；gate 总耗时 **≈53 s**（自证 ≈38 s），逃生阀 `OAS_GATE_SELFPROOF=0`（会打印可见 SKIP）
+  - 实跑：`GATE-SELFPROOF: PASS（3/3）`；gate 总耗时 **≈53 s**（自证 ≈38 s）；逃生阀 `OAS_GATE_SELFPROOF=0` 与 `--fast`（均打印可见 SKIP；`--fast` 实测 15 s）
   - **余**：新增 `[S6]` 时必须同步加反例，否则「新门禁没被自证」无人发现；自证自身（第 4 层）未自证
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
