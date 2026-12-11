@@ -91,19 +91,12 @@
   - ③ **`strip_level` 只看补丁第一行**：混合风格（部分 `--- a/`、部分绝对路径）会误判 level；好在会 FAIL 而非静默应用错位。当前三个补丁均单一风格
   - ④ （上轮遗留 💡）APK **69.4→85.6 MB** 归因仍是「cn2an/proces 及 numpy/pillow 重装」混写，压体积前需拆开量一次
   - 归属：主 AI；①②③ 必审（改 `tools/fetch_vendor.sh` / 改补丁名）、④ 抽审（量体积）
-- [ ] **BG-76 门禁自身的三个边角（PR #105 第 1 轮 🟢×3）**
-  - ① **`[S4]` 只判退出码 → 「跳过」长得像「通过」**：`test_approve.sh` 缺 `jq` 时是 `SKIP` + `exit 0`，于是 `[S4] OK`。这跟 `[S3]` 第一版 grep 空壳是同一类病（没测也算过）。应捕获输出，含 `SKIP` 时打印 `[S4] SKIP` 并 `fail`
-  - ② **`[S3]` 只认名字不认状态**：补丁被判 `broken` 时 `fetch_vendor --check` 也会打印它的文件名 → S3 仍 OK。设计上只管「孤儿」没错，但文案「均被识别」容易被读成「补丁都对」。应带状态摘要（applied/broken 计数），broken>0 至少降为警告
-  - ③ **`[S3]` 吞掉 fetch_vendor 的失败原因**：`CHKP=$(… || true)` 后若 fetch_vendor 异常退出且未打印文件名，gate 只显示「未识别: x.patch」，看不到原始错误；S4 有 `printf … | tail -3`，S3 没有
-  - 归属：主 AI；必审（改 `tools/gate.sh`）
-- [ ] **BG-77 门禁的第 3 层没固化：每个 `[S]` 项都要有「能把它打红的反例」**
-  - 现状：`[S3]` 是靠**临时**做变异测试才证伪第一版 grep 空壳的（把 `fetch_vendor.sh` 退回硬编码 → `GATE: FAIL orphan-patch`），那次操作**没写进任何脚本/文档**；下次改门禁，同样可以“看起来对”就合入
-  - 目标形态：`tools/` 下新增一个反例脚本（`test_gate_items`），对每个 `[S]` 项构造一个必然变红的反例，跑 gate 断言 `GATE: FAIL <该项名>`，再还原；由 `[S4]` 自己调用（门禁自证）
-  - 三个现有项的反例：`[S1]` 临时造语法错脚本 → 期望 `FAIL shell-syntax`；`[S3]` 把 `fetch_vendor` 退回只认一个补丁 → 期望 `FAIL orphan-patch`；`[S4]` 让某个 selftest 必然失败（或输出 `SKIP`）→ 期望 `FAIL selftest:*`
-  - 约束：反例必须**可逆**（`cp` 备份 + `trap` 还原，失败也不留脏文件）；不得在仓库留下临时脚本
-  - 前提：先做 **BG-76①**（`[S4]` 需把 `SKIP` 当未测），否则「反例脚本自身 SKIP」又会假通过
-  - 归属：主 AI；必审（新增 `tools/` 下反例脚本 + 改 `tools/gate.sh`）
-  - 来源：本会话 PR #105 的临时变异测试，未固化
+- [x] **BG-76 门禁自身的三个边角（2026-12-11 完成）**：① `[S4]` 命中 `SKIP` 即 `fail selftest-skip`（变异测试：让 selftest 输出 SKIP → `GATE: FAIL selftest-skip`，还原 → PASS）；② `[S3]` 输出带 `applied N / 其它 M` 摘要；③ `[S3]` 失败分支 `tail -3` 回显 fetch_vendor 原始输出
+  - **余**：② 的「`broken>0` 单独告警」未做，只归入「其它」计数；未构造 broken 反例
+  - 证据 `docs/evidence/20261211-2359-BG-76-77-gate-selfproof.md`
+- [x] **BG-77 门禁第 3 层已固化（2026-12-11 完成）**：新增 `tools/` 下反例脚本（`test_gate_items`），对 `[S1]/[S3]/[S4]` 各造一个必然变红的反例并断言 `GATE: FAIL <项名>`；由 gate 新项 **`[S5]`** 调用
+  - 实跑：`GATE-SELFPROOF: PASS（3/3）`；gate 总耗时 **≈53 s**（自证 ≈38 s），逃生阀 `OAS_GATE_SELFPROOF=0`（会打印可见 SKIP）
+  - **余**：新增 `[S6]` 时必须同步加反例，否则「新门禁没被自证」无人发现；自证自身（第 4 层）未自证
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
