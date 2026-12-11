@@ -293,7 +293,7 @@
   - **更新（2026-12-03）**：已加 `convertOnly` 把输入侧编组单独计时——**转换 ≈2.8–3.2 s（≈18 µs/元素，n=2）**，为第一优先项；`run` 仍含一次转换，ORT 约 0.6–2.1 s（只到量级）。证据 `docs/evidence/20261128-0151-BG-42-det-seg-timing.md`。**更正（2026-12-05）**：这个「0.6–2.1 s」是相减推算，已被直接测量推翻——`run` 热 122.7 / 冷 404.4 ms，见 `20261205-2326-BG-42-bytes-channel.md`。
 - [x] **BG-43 真实阴阳师界面复验 OCR**（**2026-12-10 于 APK 内跑通**，只截图**零点击**）
   - 结果：登录/连接界面识别到 `用户` **0.9958**、`在连接服务器` **0.9974**、`0.0.647` 0.7681；`settled=true`，settle 1,799 / grab 28.6 / ocr 1,569 ms（含 TextSystem 首建）；证据 `docs/evidence/20261210-2308-BG-43-game-ocr-in-apk.md`
-  - 意义：**真实中文界面比合成图更容易识别**（合成图 0.70–0.82，真实界面 0.99）——推翻了「合成图分数低 ⇒ 真实场景更差」的隐忧
+  - 意义（只陈述本次能支撑的）：**登录/连接页的短中文可稳定识别**——2 条 ≥0.99、`settled=true`。**不同样本分数不可横比**（rec 分数是逐字符概率均值，对字号/长度/背景敏感）；**游戏内小字（BG-43 原命题）仍属未验**
   - 入口：完整档 + 哨兵 `files/oas/probe_game`（会启动游戏，不进日常自检）；**哨兵不自动删**
   - **余项**：① 只验识别未验点击（真账号点击有副作用；耦合已在 BG-64 验）；② 画面是登录/连接中，**游戏内主界面（庭院）未验**；③ n=1；④ 单分辨率未验
 - [x] **BG-44 `SelfCheck` OCR probe 加开关**（**2026-12-10 完成**：`runAll(context, full=false)`，三项重探针（det 6 次/设备矩阵/闭环）包进 `if (full)`；默认档实测 `OAS_DET=0 OAS_DEV=0 OAS_LOOP=0 OAS_OCR=1`，完整档 `1/6/1/1`——证据 `docs/evidence/20261210-2226-BG-44-probe-switch.md`）
@@ -301,11 +301,15 @@
   - 余：完整档仍串行在同一协程、无进度条；报告不区分条目来源
 - [ ] **BG-67 PR #96 遗留五条（检查表第 5 项 ⚠，用户裁定「不修只记录」）**
   - ① 旧证据 `docs/evidence/20261210-2103-…:101` 的复现没跟上分档：默认档已不跑 `loop_probe`，`grep OAS_LOOP … | tail -1` 现在**必然空**，照做的人会误判「闭环回归」。同类第三次（前两次：#92 分段打印、#89 legacy 位置）
-  - ② 哨兵**只读不消费**：`isFull` 读了不删，忘了删就之后每次自检都跑重探针，把本单省下的开销又还回去 → 一次性语义（读后 `delete()`）或报告里插一条「本次为完整档」
+  - ② 哨兵**只读不消费**（`probe_full` 与 `probe_game` 同病）：`isFull` 读了不删，忘了删就之后每次自检都跑重探针，把本单省下的开销又还回去 → 一次性语义（读后 `delete()`）或报告里插一条「本次为完整档」
   - ③ `TMP_PATTERN=oas*` 放宽后也匹配**目录**：`rm -f` 不删目录、⑧ 的 `ls -d` 计数会把目录算成残留 → 将来出现 `oas_cache/` 就会假 FAIL；应 `rm -rf` + `find -maxdepth 1 -name 'oas*' -type f`
   - ④ `SD_PATTERN="/sdcard/oas_*"` 仍是下划线：BG-65 的根因就是「下划线/连字符命名不一致」，需查 `/sdcard/oas-*` 是否存在；`AGENTS §5` 宜改为「oas 前缀（下划线/连字符都算）」
   - ⑤ BG-64 余项④ 的旧账已在本次就地销掉（原文见上）
   - 归属：主 AI；①⑤ 抽审（纯 docs）、②③④ 必审（`app/` + `tools/teardown.sh` + `AGENTS.md`）
+- [ ] **BG-69 `tools/teardown.sh` 不停自家 app 进程**：§5 只要求「停 daemon 与游戏」，脚本就只做这些 → 收工后 `org.onmyoji.oas.android` 仍存活（实测 `app=2`），python 运行时继续占内存
+  - 本轮处理：手工 `am force-stop org.onmyoji.oas.android` 后才归 0
+  - 方向：teardown 末尾加停本包；或在 §5 明写「app 不要求停」
+  - 归属：主 AI；必审（改 `tools/teardown.sh` 或 `AGENTS.md §5`）
 - [ ] **BG-68 evidence 里的复现命令没人校验，已经错了三次**：`docs/evidence/*.md` 的 ```sh 块靠作者自觉维护，改了实现（分段打印 #92、legacy 挪位 #89、探针分档 #96）后旧命令就静默失效——#96 之后默认档已不跑 `loop_probe`，而 `20261210-2103-…` 里仍是 `grep OAS_LOOP | tail -1`，照做必空
   - 方向：给 `tools/gate.sh` 加一项 `--static` 检查——抽出 evidence 里 ```sh 块的命令，做**存在性/形态**校验（命令名在当前树里找得到、引用的 `tools/*.sh` 存在、提到 `OAS_*` 标签的必须在 `SelfCheck.kt`/`android_entry.py` 里有对应 `Log` 调用）；不真跑（真跑要设备）
   - 反例判据：故意把某条 `grep OAS_LOOP` 改成一个已不存在的标签，gate 必须 FAIL；改回则 PASS
