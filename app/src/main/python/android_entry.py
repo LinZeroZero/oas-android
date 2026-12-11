@@ -880,6 +880,80 @@ def _finish_selftest(cache, checks, info, perf, fatal):
     return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+def game_probe(display_id) -> str:
+    """BG-43：**真实游戏界面**的 OCR 复验 —— 只截图 + det/rec，**一次点击都不发**。
+
+    背景：此前的 OCR 证据全部来自 PIL 合成图（HELLO23 / 1234）与自建靶子；
+    阴阳师真实界面只有 proot 侧 ROI 级数据（0.73–0.79），APK 内从未验过。
+
+    本探针刻意只读：真实账号上任何点击都可能有副作用，验证「能不能识别」不需要点。
+    等画面稳定后抓一帧，返回前 12 块文字的文本/分数/框，供与历史数据对比。
+    """
+    try:
+        import json
+        import os
+        import time
+
+        from module.device.method.android_impl import ENV_DISPLAY_ID, AndroidImpl
+        from ppocronnx.predict_system import TextSystem
+
+        os.environ[ENV_DISPLAY_ID] = str(int(display_id))
+
+        class _Impl(AndroidImpl):
+            def sleep(self, seconds):
+                time.sleep(seconds)
+
+        impl = _Impl()
+        try:
+            # 等画面稳定：游戏启动/加载慢，给到 12 s；超时也照样抓一帧并如实标记
+            settle_t0 = time.perf_counter()
+            prev = impl.screenshot_android()
+            settled = False
+            while (time.perf_counter() - settle_t0) * 1000.0 < 12000.0:
+                time.sleep(0.25)
+                cur = impl.screenshot_android()
+                if cur.shape == prev.shape and bool((cur == prev).all()):
+                    settled = True
+                    break
+                prev = cur
+            ms_settle = (time.perf_counter() - settle_t0) * 1000.0
+
+            t0 = time.perf_counter()
+            frame = impl.screenshot_android()
+            ms_grab = (time.perf_counter() - t0) * 1000.0
+
+            t1 = time.perf_counter()
+            results = TextSystem().detect_and_ocr(frame, drop_score=0.3)
+            ms_ocr = (time.perf_counter() - t1) * 1000.0
+
+            items = []
+            for item in results[:12]:
+                xs = [int(pt[0]) for pt in item.box]
+                ys = [int(pt[1]) for pt in item.box]
+                items.append({
+                    "t": item.ocr_text,
+                    "s": round(float(item.score or 0.0), 4),
+                    "box": [min(xs), min(ys), max(xs), max(ys)],
+                })
+            # ok 必须有语义：上一版恒为 true（只要不抛异常），于是「黑屏/无文字」也会显示成功。
+            # 现在 ok = 画面稳定（视角确认）且确实检出文字。
+            return json.dumps({
+                "ok": bool(settled and len(results) > 0),
+                "did": int(display_id),
+                "settled": settled,
+                "n_text": len(results),
+                "texts": items,
+                "ms": {"settle": round(ms_settle, 1), "grab": round(ms_grab, 1),
+                       "ocr": round(ms_ocr, 1)},
+                "frame": "%dx%d" % (frame.shape[1], frame.shape[0]),
+            }, ensure_ascii=False)
+        finally:
+            os.environ.pop(ENV_DISPLAY_ID, None)
+    except BaseException as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},
+                          ensure_ascii=False)
+
+
 def loop_probe(display_id) -> str:
     """L2 验收①：虚拟屏最小闭环 —— 抓帧 → det+rec → 点击 → 第二帧 ROI 复核。
 
