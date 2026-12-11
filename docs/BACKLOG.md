@@ -76,6 +76,14 @@
   - 结果：6 模块仅 **2 可加载**（`ppocr`/`utils`）；卡 `zerorpc`（3：`base_ocr`/`models`/`rpc`）与 `cn2an`（1：`sub_ocr`）；证据 `docs/evidence/20261211-2014-BG-72-ocr-modules-matrix.md`
   - 定性：`zerorpc` 仅在 `rpc.py:12` 顶部 import、函数体内才用于「OCR 独立进程」路径，且 `ModelProxy` **不继承**它 ⇒ App 内可用**空模块 shim**（调用即抛带说明的 RuntimeError，防误用）；`cn2an` 做中文数字转换、**真需要**，纯 Python 大概率可 pip 装
   - 动作：① 加 `zerorpc.py` shim ② `pip install cn2an` 试装 ③ 6/6 后正式删掉 `exclude module/ocr/**` 并跑一次 OAS 自己的 `Full`/`Single`
+- [ ] **BG-73 PR #102 遗留三条**
+  - ① `ocr_modules_probe` 的 `find_spec("module.ocr")` 不够硬：`module/`、`module/ocr/` 都**没有 `__init__.py`（namespace package）**，只要目录在就算成立 ⇒ 将来若只 exclude 部分文件或保留空目录，会把「没打包」误报成「缺包」，正好背离证据 §4 想防的误读。改判具体模块（`find_spec("module.ocr.base_ocr")`）或判某个必然存在的文件
+  - ② 证据 §5 没点明关键事实：`module/ocr/ppocr.py` 就是 `class TextSystem(ppocronnx.predict_system.TextSystem)` ⇒ 解禁后 OAS 的 `Full`/`Single` 会自动**复用我们的 shim**，不会引入第二套 OCR。这是「解禁风险低」的核心论据，应补一句
+  - ③ 证据 §7 复现用 `grep OAS_OCRMAT | tail -1`：探针是**分片输出**，本次单片所以没事，`rows` 一多就只拿最后一片——正是 BG-68 要防的那类腐坏；应写拼接版或注明「当前单片」
+  - 归属：主 AI；① 必审（改 `app/`），②③ 抽审（纯 docs）
+- [ ] **BG-74 `pr.sh create` 把瞬时 GraphQL 失败当硬失败**：本轮 `pr.sh create` 报 `PR: FAIL gh-create`，随后手动同样的 `gh pr create` 一次成功 —— 说明是瞬时错误；但脚本既不重试也不回显原始错误，于是「没建成」与「建成但查不到」两种状态混在一起（我当时只能手动重跑）
+  - 方向：失败时回显 `gh` 的 stderr 原文，对明显瞬时错误（GraphQL/timeout/502/rate limit）重试 1 次
+  - 归属：主 AI；必审（改 `tools/pr.sh`）
   - 归属：主 AI；必审（改 `app/`）
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
