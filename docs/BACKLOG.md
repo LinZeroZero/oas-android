@@ -60,6 +60,11 @@
 - [ ] **BG-53 gate ⑨ 给不出「顶层目录被删」的反面证据**：白名单只认 `app|docs|poc|tools|vendor|patches|gradle|dist|build` 前缀且须带扩展名，`skills/` 这类顶层目录不在内；且只扫 `README.md` + `docs/**/*.md`，不扫 `AGENTS.md`/`PROGRESS.md`/`CHANGELOG.md` → 删掉一个顶层目录后 ⑨ 照样 PASS
   - 口径：删除类改动的安全证据一律用 `git grep -i <dirname> -- . ':!<dirname>'` 计数 = 0，并在 commit 尾行留数（PR #84 即此法）
   - 归属：主 AI；必审（改 `tools/gate.sh`）
+- [ ] **BG-70 PR #99 遗留三条（`dispatch` 的两个口子 + printf 写法；检查表 5 ⚠，用户裁定不修只记录）**
+  - ① `cmd_dispatch` 的 `目的` 提取只认 `## 目的` 标题式；老式正文 `**目的**：…`（#83 及更早）取不到 → 回落到占位符 `<从 PR 正文「目的」段取一句>`，**但 rc=0、末行仍 `PR: OK dispatch`**。占位符与正常结果同貌，最容易被直接粘进材料——而这正是本单要根治的「漂」
+  - ② §5 模板写「目的：<原始动机，**一句话**>」，而 `dispatch` 是**整段搬运**（#99 自己那条就 3 句）→ 规则与工具产物不一致，需二选一定稿（「一句话」改「一段」，或 dispatch 截首句）
+  - ③ `cmd_dispatch` 里 `printf` 的格式串含**真实换行**而非 `\n`：现在能跑、输出正确，但被编辑器/格式化工具折行就坏，且读起来像漏字符
+  - 归属：主 AI；必审（改 `tools/pr.sh` + `docs/WORKFLOW.md`）
   - 扩展（PR #80）：`AGENTS.md` 与 `tools/*.sh` 同样不在 ⑨ 扫描面（⑨ 只枚举 `README.md` + `docs/*.md`）→ AGENTS 里写的 `bash tools/teardown.sh` 改名/移动后无人发现
   - 扩展（PR #82）：⑨ 只枚举 `README.md` + `docs/*.md`，⑤ 只扫 `.github/` 下代码类扩展名（不含 `.md`）→ `.github/**/*.md` 里新增的仓内引用（如 PR 模板里的 `tools/gate.sh`/`AGENTS.md`）同样永不校验
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
