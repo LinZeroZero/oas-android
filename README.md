@@ -8,7 +8,7 @@
 - 当前状态：
   - **阶段 0 完成** —— 构建链路、环境自检、root 抓帧→1280×720 画布管线、可指定 displayId 的无头抓帧验证器（Android 14 / arm64 / Magisk 真机通过，横屏游戏帧 `2412×1080` 已实测）
   - **阶段 1 PoC-A 完成（7/7）** —— root 特权守护进程建 `1280×720@320` 虚拟屏，**阴阳师原生渲染在里面**，主屏照常用手机；抓帧 **p50 5.0 ms**、定向点击只作用虚拟屏、主屏刷别的 App 时虚拟屏仍持续出帧
-- 下一步：**L2 引擎接入**。全量面被 `pydantic-core` / `onnxruntime` 无 Android 轮子卡住（`docs/evidence/20261122-0057-L2-import-scan.md`）；`module/base` 子集已在真机 APK 内跑通（`ok=8 / fail=0`，`docs/evidence/20261122-0233-L2-base-smoke.md`）；接着做 `module/device`（须摘 `platform2` 的 pydantic 与 `scrcpy` 的 av）与 OCR 推理后端选型
+- 下一步：**L2 引擎接入**。全量面被 `pydantic-core` / `onnxruntime` 无 Android 轮子卡住（实测记录在开发机本地，未入库）；`module/base` 子集已在真机 APK 内跑通（`ok=8 / fail=0`，本地证据）；接着做 `module/device`（须摘 `platform2` 的 pydantic 与 `scrcpy` 的 av）与 OCR 推理后端选型
 
 **进度分档（2026-11-22）**
 

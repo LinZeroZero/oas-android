@@ -28,4 +28,4 @@
 
 ## 与门禁的关系
 
-ADR 不是文档装饰：`0001` 里的四条硬约束（root 域自检 / PARTIAL_WAKE_LOCK / 短连接 / driver 前移）已经在 `docs/BACKLOG.md` 与 `docs/WORKFLOW.md §4` 里对应到具体验收项。改代码如果违反 ADR，评审时按 **REVIEW: FAIL** 处理。
+ADR 不是文档装饰：`0001` 里的四条硬约束（root 域自检 / PARTIAL_WAKE_LOCK / 短连接 / driver 前移）已经对应到具体验收项（待办与流程手册在开发机本地维护，未入库）。改代码如果违反 ADR，评审时按 **REVIEW: FAIL** 处理。
