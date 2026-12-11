@@ -1,5 +1,9 @@
 """zerorpc 的替身 —— App 内**不需要** OCR 独立进程。
 
+⚠ 本文件位于 app 源根且包名就是 `zerorpc`，会**遮蔽**将来若真 `pip install zerorpc` 的包
+（sys.path 优先）。若哪天真要在 App 内用真 zerorpc，**先删本文件**再装包，
+否则报错会指向这里的 RuntimeError，而不是「包缺失」。
+
 为什么要有这个文件（BG-72）：
 `module/ocr/rpc.py` 顶部有 `import zerorpc`，而 `module/ocr/models.py` 又从
 `module.ocr.rpc` 导入 `ModelProxy`，于是 `base_ocr` → `models` → `rpc` 整条链
