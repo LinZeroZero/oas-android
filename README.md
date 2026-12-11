@@ -84,7 +84,7 @@
 
 ```bash
 chmod +x setup_android_env.sh && ./setup_android_env.sh   # 装 JDK17 / SDK / Gradle
-bash tools/patch_aapt2.sh                                  # arm64 机器需要换 ARM64 aapt2
+bash tools/patch_aapt2.sh                                  # 仅 arm64 机器需要（见下）
 export ANDROID_HOME=$HOME/Android
 bash tools/build_displayserver.sh                          # 生成虚拟屏 daemon（server.jar）并拷进 assets
 ./gradlew :app:assembleDebug
@@ -94,6 +94,8 @@ bash tools/build_displayserver.sh                          # 生成虚拟屏 dae
 > 最近一次实测产物是 `app/build/outputs/apk/debug/app-debug.apk`（**字节以 `ls -l` 现查，不要引用本文数字**；2026-11-22 含 `module/base` 烟测时为 64,805,780 B）；
 > `dist/` 里只有两个**旧**包（`oas-android-debug.apk` 11-14、`oas-bg22-debug.apk` 11-15，均 48,891,504 B），**不要拿去分发**。
 > APK 体积随构建浮动，**以 `ls -l` 为准**；`app/build/` 平时保持清理状态，需要新包时再构建（约 50s）。
+>
+> **arm64 机器构建**：`tools/patch_aapt2.sh` 需要一份 arm64-v8a 版 `aapt2`（约 4.7 MB）。它**不入库**（Google 只发 x86_64 版），请自备并放到 `tools/aapt2/aapt2-arm64-v8a`，然后重跑脚本；x86_64 机器不需要这一步。
 
 安装：
 

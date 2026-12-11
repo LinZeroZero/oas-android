@@ -57,3 +57,7 @@ local.properties
 /docs/evidence/
 /docs/reviews/
 /docs/research/
+
+# --- 大件/一次性快照：本地保留，不入库 ---
+/poc/frames/
+/tools/aapt2/aapt2-arm64-v8a

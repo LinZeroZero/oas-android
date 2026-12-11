@@ -103,7 +103,7 @@ raw 格式刻意做成 **`screencap` 兼容**：`12 | width | height | format(=1
 ## 五、7 项判据实测结果（2026-11-14 12:28，displayId=13）
 
 原始记录：设备侧 `files/oas/cache/display_poc.txt` / `display_poc.json`，
-证据图归档在 `poc/frames/`。
+证据图在开发机本地（未入库）。
 
 | # | 判据 | 结果 | 实测数据 |
 |---|---|---|---|
