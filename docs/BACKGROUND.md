@@ -4,13 +4,13 @@
 > 结论先行：**7/7 判据全部通过**，阴阳师可以原生渲染在 `1280×720@320` 的虚拟屏上，
 > 主屏照常用手机，抓帧 p50 = **5.0 ms**，daemon 退出后**零残留**。
 > 本文件是「为什么这么设计 + 协议 + 实测数据 + 参考实现对照 + 踩过的坑」，
-> 上手操作与待办见 `docs/HANDOFF.md`。
+> 上手操作与待办见开发机本地台账（未入库，不随仓库分发）。
 
 ---
 
 ## 一、为什么需要这一层
 
-阶段 0 已经能抓主屏并裁成 1280×720 画布，但 `docs/HANDOFF.md` §4.2 的两条实测把主屏路线判死了：
+阶段 0 已经能抓主屏并裁成 1280×720 画布，但本地台账 §4.2 的两条实测（未入库）把主屏路线判死了：
 
 1. 阴阳师在 20:9 屏上是**全屏铺满**（2412×1080，ratio 2.233，无 16:9 黑边），
    letterbox 到 1280×720 后内容只占 `1280×573`，与 OAS 模板**不是 1:1**；
@@ -103,7 +103,7 @@ raw 格式刻意做成 **`screencap` 兼容**：`12 | width | height | format(=1
 ## 五、7 项判据实测结果（2026-11-14 12:28，displayId=13）
 
 原始记录：设备侧 `files/oas/cache/display_poc.txt` / `display_poc.json`，
-证据图归档在 `poc/frames/`。
+证据图在开发机本地（未入库）。
 
 | # | 判据 | 结果 | 实测数据 |
 |---|---|---|---|
@@ -162,7 +162,7 @@ raw 格式刻意做成 **`screencap` 兼容**：`12 | width | height | format(=1
 
 | # | 坑 | 说明 |
 |---|---|---|
-| 5 | **虚拟屏必须由活着的进程持有** | 原 HANDOFF 计划「`create` 打印 id 再 exit」不成立，屏随 `IVirtualDisplayCallback` binder 一起死 |
+| 5 | **虚拟屏必须由活着的进程持有** | 原台账计划「`create` 打印 id 再 exit」不成立，屏随 `IVirtualDisplayCallback` binder 一起死 |
 | 6 | **第 6 项不能在 app 进程里测** | 主屏刷别的 App → 我们的 app 被切后台 → cached-app freezer SIGSTOP → 帧计数冻结，测得的是假阴性。必须在 daemon 侧 `watch` |
 
 ### 环境坑
@@ -199,7 +199,7 @@ raw 格式刻意做成 **`screencap` 兼容**：`12 | width | height | format(=1
 **PoC-A 通过** → 阶段 1 主路线确定：root daemon + 自持 Surface + 抽象 socket + Kotlin 封装。
 不需要转 PoC-B（MediaProjection）。
 
-进入 P1 时按这个顺序（详见 `HANDOFF.md` §六）：
+进入 P1 时按这个顺序（详见本地台账 §六，未入库）：
 
 1. **前台服务 + WakeLock**：daemon 解决了「虚拟屏出帧不被冻」，但**Python 识别线程跑在 app 进程里，仍会被 freezer 冻**。这是真正「后台挂机」的最后一道门。
 2. Python 3.13 升级 + `CvBridge.kt` / `cv2.py` shim。
@@ -207,7 +207,7 @@ raw 格式刻意做成 **`screencap` 兼容**：`12 | width | height | format(=1
 4. `vendor/oas`（约 52MB）如何进 APK。
 5. 顺带：抓帧限频 1~2 fps 省电、息屏/锁屏下是否仍出帧的专项验证。
 
-> 反作弊风险仍按 `HANDOFF.md` §八 处理：产品风险而非技术风险，测试号先跑，不承诺安全。
+> 反作弊风险仍按本地台账 §八处理（未入库）：产品风险而非技术风险，测试号先跑，不承诺安全。
 
 ---
 

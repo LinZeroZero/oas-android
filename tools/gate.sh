@@ -14,7 +14,8 @@
 # ⑨ 引用存在性：README.md / docs/**/*.md 里反引号路径必须存在（豁免见脚本内注释，BG-38）。
 # ⑩ DECISIONS 单条字节：存量超 300 B 必须标「历史超标」；新增超限由 ⑦ 判（BG-37/BG-38）。
 # ⑪ 自述数字比对：交接包行数 / BACKLOG 条目计数 / APK 字节（BG-38）。
-# ⑫ 交接包唯一性：两类制各 ≤1 份，已取消类别出现即 FAIL（BG-38 定稿 + BG-39）。
+# ⑫ 流程物料隔离：AGENTS/PROGRESS/DECISIONS/BACKLOG/WORKFLOW/handoff/evidence/reviews/research
+#    一律不入库（进库即 FAIL）；交接包在本机时仍校验两类制各 ≤1 份，不在则 SKIP。
 #
 # 注意：故意不用 `set -e` —— 一项失败也要把后面几项的结论打出来，
 #       否则「fail 在一半就退出」会让人误以为其他项是通过的。
@@ -348,6 +349,9 @@ fi
 # 两者都没有就 SKIP —— 门禁自己绝不允许把 CI 搞红。
 if [ "${OAS_SKIP_PROGRESS_CHECK:-0}" = "1" ]; then
     echo "[6/12] SKIP  OAS_SKIP_PROGRESS_CHECK=1"
+elif ! git ls-files --error-unmatch PROGRESS.md >/dev/null 2>&1; then
+    # PROGRESS.md 只在开发机本地维护（.gitignore 排除），不在库里 → diff 永远看不到它，SKIP
+    echo "[6/12] SKIP  PROGRESS.md 不入库（本地专属），无法用 diff 判定"
 else
     RANGE=""
     if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
@@ -377,20 +381,13 @@ fi
 if [ "${OAS_SKIP_STATE_CHECK:-0}" = "1" ]; then
     echo "[7/12] SKIP  OAS_SKIP_STATE_CHECK=1"
 else
-    MISSING=""
-    for sf in AGENTS.md PROGRESS.md DECISIONS.md; do
-        [ -f "$sf" ] || MISSING="$MISSING $sf"
-    done
-    if [ -n "$MISSING" ]; then
-        echo "[7/12] FAIL  缺状态文件$MISSING"
-        fail "state-files-missing"
+    if [ ! -f AGENTS.md ] && [ ! -f PROGRESS.md ] && [ ! -f DECISIONS.md ]; then
+        echo "[7/12] SKIP  状态文件均不入库（本地专属）"
     else
-        AGENTS_LINES=$(wc -l <AGENTS.md | tr -d ' ')
-        PROGRESS_LINES=$(wc -l <PROGRESS.md | tr -d ' ')
-        AGENTS_BYTES=$(wc -c <AGENTS.md | tr -d ' ')
-        PROGRESS_BYTES=$(wc -c <PROGRESS.md | tr -d ' ')
-        DEC_COUNT=$(grep -c '^| D-' DECISIONS.md 2>/dev/null || true)
-        DEC_COUNT=${DEC_COUNT:-0}
+        AGENTS_LINES=0; AGENTS_BYTES=0; PROGRESS_LINES=0; PROGRESS_BYTES=0; DEC_COUNT=0
+        [ -f AGENTS.md ] && { AGENTS_LINES=$(wc -l <AGENTS.md | tr -d ' '); AGENTS_BYTES=$(wc -c <AGENTS.md | tr -d ' '); }
+        [ -f PROGRESS.md ] && { PROGRESS_LINES=$(wc -l <PROGRESS.md | tr -d ' '); PROGRESS_BYTES=$(wc -c <PROGRESS.md | tr -d ' '); }
+        [ -f DECISIONS.md ] && { DEC_COUNT=$(grep -c '^| D-' DECISIONS.md 2>/dev/null || true); DEC_COUNT=${DEC_COUNT:-0}; }
         # BG-37：D-031 之后的「新增条目」单条 ≤300 B（存量已按 D-031 标「历史超标」豁免）
         NEWBAD=$(LC_ALL=C awk -F'|' '
             /^\| *D-[0-9]+/ {
@@ -423,6 +420,8 @@ fi
 # 一个号都没写 → OK；git 不可用 / 不在仓库内 / 浅克隆 → SKIP（门禁自己绝不把 CI 搞红）。
 if [ "${OAS_SKIP_STATE_PR_CHECK:-}" = "1" ]; then
     echo "[8/12] SKIP  OAS_SKIP_STATE_PR_CHECK=1"
+elif [ ! -f PROGRESS.md ]; then
+    echo "[8/12] SKIP  PROGRESS.md 不入库（本地专属）"
 else
     if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
         # 浅克隆没有历史可查，「查不到」不等于「号过期」→ 宁可 SKIP 也不误报
@@ -600,10 +599,16 @@ fi
 # ⑫ 交接包唯一性（BG-38 定稿；按 BG-39 / D-026 后的「两类制」实现）：
 # docs/handoff/ 下 `-main-ai` ≤1 份、`-d-reviewer` ≤1 份；已取消类别（`-e<N>-handoff` 交接包位、
 # `-BG-<号>-` 写手包）出现即 FAIL。BG-38 原文「四类各 1 份」已被 BG-39 两类制取代。
-if [ "${OAS_SKIP_HANDOFF_CHECK:-}" = "1" ]; then
+PROC_TRACKED=$(git ls-files -- AGENTS.md PROGRESS.md DECISIONS.md docs/BACKLOG.md \
+    docs/WORKFLOW.md docs/HANDOFF.md docs/handoff docs/evidence docs/reviews docs/research \
+    2>/dev/null | head -3 | tr '\n' ' ')
+if [ -n "$PROC_TRACKED" ]; then
+    echo "[12/12] FAIL  开发流程物料不该入库（应只留本地）：$PROC_TRACKED"
+    fail "process-docs-tracked"
+elif [ "${OAS_SKIP_HANDOFF_CHECK:-}" = "1" ]; then
     echo "[12/12] SKIP  OAS_SKIP_HANDOFF_CHECK=1"
 elif [ ! -d docs/handoff ]; then
-    echo "[12/12] SKIP  无 docs/handoff/"
+    echo "[12/12] SKIP  无 docs/handoff/（本地专属，不入库）"
 else
     MAINN=$(find docs/handoff -maxdepth 1 -name '*-main-ai.md' | wc -l | tr -d ' ')
     DN=$(find docs/handoff -maxdepth 1 -name '*-d-reviewer.md' | wc -l | tr -d ' ')

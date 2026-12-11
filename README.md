@@ -8,7 +8,7 @@
 - 当前状态：
   - **阶段 0 完成** —— 构建链路、环境自检、root 抓帧→1280×720 画布管线、可指定 displayId 的无头抓帧验证器（Android 14 / arm64 / Magisk 真机通过，横屏游戏帧 `2412×1080` 已实测）
   - **阶段 1 PoC-A 完成（7/7）** —— root 特权守护进程建 `1280×720@320` 虚拟屏，**阴阳师原生渲染在里面**，主屏照常用手机；抓帧 **p50 5.0 ms**、定向点击只作用虚拟屏、主屏刷别的 App 时虚拟屏仍持续出帧
-- 下一步：**L2 引擎接入**。全量面被 `pydantic-core` / `onnxruntime` 无 Android 轮子卡住（`docs/evidence/20261122-0057-L2-import-scan.md`）；`module/base` 子集已在真机 APK 内跑通（`ok=8 / fail=0`，`docs/evidence/20261122-0233-L2-base-smoke.md`）；接着做 `module/device`（须摘 `platform2` 的 pydantic 与 `scrcpy` 的 av）与 OCR 推理后端选型
+- 下一步：**L2 引擎接入**。全量面被 `pydantic-core` / `onnxruntime` 无 Android 轮子卡住（实测记录在开发机本地，未入库）；`module/base` 子集已在真机 APK 内跑通（`ok=8 / fail=0`，本地证据）；接着做 `module/device`（须摘 `platform2` 的 pydantic 与 `scrcpy` 的 av）与 OCR 推理后端选型
 
 **进度分档（2026-11-22）**
 
@@ -19,10 +19,9 @@
 | L2 引擎接入 | 把 OAS Python 引擎装进 APK 并在真机跑 | 子集已跑通（`module/base` ok=8 / fail=0） |
 | L3 产品 | 任务调度、配置、UI、分发 | 0 |
 
-> 📌 **接手开发（人或 AI）先读三份，一屏读完**：
-> [**AGENTS.md**](AGENTS.md) 规矩（什么不许做）· [**PROGRESS.md**](PROGRESS.md) 位置（现在干到哪、下次从哪接）· [**DECISIONS.md**](DECISIONS.md) 决定（为什么这么定、怎么退回去）。
-> 三份之外都是**按需深读**：全量待办 [docs/BACKLOG.md](docs/BACKLOG.md)、流程手册 [docs/WORKFLOW.md](docs/WORKFLOW.md)、历史台账 [docs/HANDOFF.md](docs/HANDOFF.md)（**状态已过期，只作历史**）。
-> 📁 交接包只留最新一份（`docs/handoff/`），旧包不归档、不堆积，历史见 `git log -- docs/handoff/`
+> 📌 **本仓库只装项目本体**：源码、构建配置、补丁、第三方许可，加上这几份文档。
+> 开发流程记录（进度看板、决策台账、待办、交接包、实验证据、审查结论）只在开发机本地维护，**不随仓库分发**。
+> 因此干净克隆上不该有任何缺件：`tools/gate.sh --static` 在没有这些文件的克隆里同样应通过，相关检查项会打印 SKIP 并说明原因。
 > 阶段 1 虚拟屏的设计、socket 协议、7 项实测数据、参考实现对照见 **[docs/BACKGROUND.md](docs/BACKGROUND.md)**。
 > 阶段 0 的历史踩坑记录见 [docs/PORTING.md](docs/PORTING.md)（历史档案，其中 `wm size` 相关结论已废弃）。
 > 第三方代码许可（scrcpy / OAS / 仅借鉴的 AGPL 项目）见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -85,7 +84,7 @@
 
 ```bash
 chmod +x setup_android_env.sh && ./setup_android_env.sh   # 装 JDK17 / SDK / Gradle
-bash tools/patch_aapt2.sh                                  # arm64 机器需要换 ARM64 aapt2
+bash tools/patch_aapt2.sh                                  # 仅 arm64 机器需要（见下）
 export ANDROID_HOME=$HOME/Android
 bash tools/build_displayserver.sh                          # 生成虚拟屏 daemon（server.jar）并拷进 assets
 ./gradlew :app:assembleDebug
@@ -95,6 +94,8 @@ bash tools/build_displayserver.sh                          # 生成虚拟屏 dae
 > 最近一次实测产物是 `app/build/outputs/apk/debug/app-debug.apk`（**字节以 `ls -l` 现查，不要引用本文数字**；2026-11-22 含 `module/base` 烟测时为 64,805,780 B）；
 > `dist/` 里只有两个**旧**包（`oas-android-debug.apk` 11-14、`oas-bg22-debug.apk` 11-15，均 48,891,504 B），**不要拿去分发**。
 > APK 体积随构建浮动，**以 `ls -l` 为准**；`app/build/` 平时保持清理状态，需要新包时再构建（约 50s）。
+>
+> **arm64 机器构建**：`tools/patch_aapt2.sh` 需要一份 arm64-v8a 版 `aapt2`（约 4.7 MB）。它**不入库**（Google 只发 x86_64 版），请自备并放到 `tools/aapt2/aapt2-arm64-v8a`，然后重跑脚本；x86_64 机器不需要这一步。
 
 安装：
 

@@ -44,3 +44,20 @@ local.properties
 *.token
 *.pem
 *_rsa
+
+# --- 开发流程物料：只在开发机本地维护，不入库、勿 add ---
+# （进度看板/决策台账/待办/交接包/实验证据/审查结论/调研记录）
+/AGENTS.md
+/PROGRESS.md
+/DECISIONS.md
+/docs/BACKLOG.md
+/docs/WORKFLOW.md
+/docs/HANDOFF.md
+/docs/handoff/
+/docs/evidence/
+/docs/reviews/
+/docs/research/
+
+# --- 大件/一次性快照：本地保留，不入库 ---
+/poc/frames/
+/tools/aapt2/aapt2-arm64-v8a

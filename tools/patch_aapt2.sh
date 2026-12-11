@@ -14,7 +14,13 @@ SRC="$SCRIPT_DIR/aapt2/aapt2-arm64-v8a"
 GRADLE_CACHE="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
 
 if [[ ! -f "$SRC" ]]; then
-  echo "找不到 ARM64 aapt2: $SRC" >&2
+  cat >&2 <<'EOM'
+找不到 ARM64 aapt2：tools/aapt2/aapt2-arm64-v8a
+这份二进制（约 4.7 MB）不入库（Google 只发 x86_64 版），需要你自备：
+  · 在 x86_64 机器上构建：不需要这个脚本，直接用 SDK 自带 aapt2；
+  · 在 arm64（含 proot）上构建：把 arm64-v8a 版 aapt2 放到上面这个路径、
+    chmod +x 后重跑本脚本。来源可参考 README「构建」一节。
+EOM
   exit 1
 fi
 chmod +x "$SRC"
