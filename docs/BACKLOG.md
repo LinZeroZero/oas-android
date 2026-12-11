@@ -85,6 +85,12 @@
   - 方向：失败时回显 `gh` 的 stderr 原文，对明显瞬时错误（GraphQL/timeout/502/rate limit）重试 1 次
   - 归属：主 AI；必审（改 `tools/pr.sh`）
   - 归属：主 AI；必审（改 `app/`）
+- [ ] **BG-75 `fetch_vendor.sh` 遍历化的四个边界（PR #104 第 2 轮 🟢×3 + 💡×1）**
+  - ① **空 `patches/` 会报 `CHECK: OK`**：`for pf in $(ls "$PATCH_DIR"/*.patch)` 循环 0 次 → `BAD` 保持 0。门禁最忌「没东西可查」被当成「查过了」；应循环前判空并 FAIL（实测 `PATCH_DIR=/tmp/nonexist` 即误报）
+  - ② **补丁顺序只靠文件名字母序**：现为 `bg72-…` < `oas-3.13.patch` < `p0b-…`，三者改的文件不重叠所以没炸；将来两个补丁改同一文件时顺序不可控。建议 `NNNN-` 前缀（P0-B 早提过）
+  - ③ **`strip_level` 只看补丁第一行**：混合风格（部分 `--- a/`、部分绝对路径）会误判 level；好在会 FAIL 而非静默应用错位。当前三个补丁均单一风格
+  - ④ （上轮遗留 💡）APK **69.4→85.6 MB** 归因仍是「cn2an/proces 及 numpy/pillow 重装」混写，压体积前需拆开量一次
+  - 归属：主 AI；①②③ 必审（改 `tools/fetch_vendor.sh` / 改补丁名）、④ 抽审（量体积）
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
@@ -93,7 +99,7 @@
   - **已闭环（PR #86）**：`ready`/`merge` 加同一道闸——最新一条 `REVIEW:` 评论不是 `REVIEW: APPROVE @<headRefOid>` 则 `PR: FAIL no-approve`；回归 `bash tools/test_approve.sh`（11 例）
 - [ ] **BG-56 `tools/teardown.sh:18` 注释把 proot 的 rc 标成「真机实测 rc=2」**：设备（toybox 0.8.9）实测 `ls -d` 无匹配 rc=**1**，GNU coreutils 9.4 才是 2；⑧ 的 sentinel 逻辑不依赖该值，故只错在注释结论（2026-11-30 因 PR #79 的 D-034 理由反查发现）
   - 归属：主 AI；必审（改 `tools/teardown.sh` 注释）
-- [ ] **BG-57 `tools/test_approve.sh` 没被任何门禁调用**：11 例回归只能靠人记得跑——`gate.sh --static` 对它只做 `bash -n`，CI 也只跑 gate，`pr.sh` 再改而没人跑就会静默腐坏
+- [x] **BG-57 `tools/test_approve.sh` 没被任何门禁调用**（**2026-12-11 已接**：`gate.sh` 新增 `[S4] 工具自测`，会跑 `test_approve.sh` 与 `test_pr_ops.sh`，失败即 `fail selftest:*`）
   - 方向：`gate.sh --static` 加一项（缺 `jq` 时打印 SKIP 计 PASS），或先挂到 `.githooks/pre-push`
   - 归属：主 AI；必审（改 `tools/gate.sh` 或 `.githooks/`）
   - 来源：PR #86 第 5 轮 💡#1
@@ -332,3 +338,4 @@
   - 方向：给 `tools/gate.sh` 加一项 `--static` 检查——抽出 evidence 里 ```sh 块的命令，做**存在性/形态**校验（命令名在当前树里找得到、引用的 `tools/*.sh` 存在、提到 `OAS_*` 标签的必须在 `SelfCheck.kt`/`android_entry.py` 里有对应 `Log` 调用）；不真跑（真跑要设备）
   - 反例判据：故意把某条 `grep OAS_LOOP` 改成一个已不存在的标签，gate 必须 FAIL；改回则 PASS
   - 归属：主 AI；必审（改 `tools/gate.sh`）
+  - **进度（2026-12-11）**：已落 `[S3]`（孤儿补丁：实跑 `fetch_vendor --check` 要求列出每个补丁）与 `[S4]`（工具自测：占位符必须非零退出）；**仍余**「命令里引用的 `OAS_*` 标签在源码中存在」这类符号级校验，以及 evidence ```sh 块的形态检查
