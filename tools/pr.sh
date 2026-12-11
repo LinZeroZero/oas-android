@@ -118,7 +118,26 @@ cmd_create() {
     args=(--draft --base "$base" --head "$head" --title "$title")
     [ -n "$body" ] && args+=(--body-file "$body")
     if have_gh; then
-        act gh pr create "${args[@]}" || fail "gh-create"
+        # 瞬时失败（GraphQL/TLS/timeout/rate limit）不得直接判死：
+        # BG-74 实测过 `PR: FAIL gh-create` + 手动重跑即成，且当时看不到 gh 的原始错误。
+        errf="/tmp/pr-create-err.$$"
+        if ! act gh pr create "${args[@]}" 2>"$errf"; then
+            err=$(cat "$errf" 2>/dev/null)
+            case "$err" in
+                *GraphQL*|*graphql*|*TLS*|*timeout*|*502*|*rate*|*abuse*)
+                    echo "  ⚠ create 疑似瞬时失败（$(printf '%s' "$err" | tail -1)），重试 1 次" >&2
+                    if ! act gh pr create "${args[@]}"; then
+                        echo "  create 重试仍失败，gh 原始错误：$(printf '%s' "$err" | tr '\n' ' ')" >&2
+                        fail "gh-create"
+                    fi
+                    ;;
+                *)
+                    echo "  create 失败，gh 原始错误：$(printf '%s' "$err" | tr '\n' ' ')" >&2
+                    fail "gh-create"
+                    ;;
+            esac
+        fi
+        rm -f "$errf"
     else
         [ "$DRYRUN" = "1" ] && { echo "[dry] (urllib) POST /repos/<slug>/pulls head=$head base=$base"; return 0; }
         slug=$(repo_slug)
@@ -220,8 +239,18 @@ cmd_dispatch() {
     url=$(gh pr view "$n" --json url --jq .url) || { echo "PR: FAIL 取 url 失败"; exit 1; }
     base=$(gh pr view "$n" --json baseRefOid --jq .baseRefOid) || { echo "PR: FAIL 取 base 失败"; exit 1; }
     head=$(gh pr view "$n" --json headRefOid --jq .headRefOid) || { echo "PR: FAIL 取 head 失败"; exit 1; }
-    purpose=$(gh pr view "$n" --json body --jq '.body' 2>/dev/null         | awk 'f && NF {sub(/^[[:space:]]+/, ""); print; exit} /^## *目的/ {f=1}')
-    [ -n "$purpose" ] || purpose="<从 PR 正文「目的」段取一句>"
+    # 取目的：新式标题（`## 目的 …` 后跟一行）或老式内联（`**目的**：…`）。
+    # 两个坑：① 取不到必须**非零退出**（BG-70①：以前打印占位符却 rc=0，与正常结果同貌）；
+    #         ② 老式那行用 sed 抽，不用 awk —— awk 在 C locale 下 sub() 按字节切，会残留半个 `：`。
+    body=$(gh pr view "$n" --json body --jq '.body' 2>/dev/null) || true
+    purpose=$(printf '%s\n' "$body" | sed -n 's/^\*\*目的\*\*[:：][[:space:]]*//p' | head -1)
+    if [ -z "$purpose" ]; then
+        purpose=$(printf '%s\n' "$body" | awk '/^## *目的/ { f = 1; next } f && NF { sub(/^[[:space:]]+/, ""); print; exit }')
+    fi
+    if [ -z "$purpose" ]; then
+        echo "PR: FAIL 正文找不到目的段（需 ## 目的 或 **目的**：），请手填" >&2
+        exit 1
+    fi
     repo=$(gh pr view "$n" --json url --jq .url | sed -E 's#https://github.com/##; s#/pull/.*##')
     printf '%s
 '         "请评审 PR：$url"         "确切范围（GitHub compare）：https://github.com/$repo/compare/$base..$head"         "目的：$purpose"         "请使用 代码审查 技能审查。"
