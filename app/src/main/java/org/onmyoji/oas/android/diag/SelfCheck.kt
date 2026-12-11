@@ -102,6 +102,22 @@ object SelfCheck {
                 } catch (t: Throwable) {
                     android.util.Log.e("OAS_LOOP", "loop_probe failed: ${t.message}", t)
                 }
+                // BG-72：module/ocr 逐模块 import 矩阵（只 import，不加载模型）
+                try {
+                    val j = PyRuntime.call("ocr_modules_probe")
+                    val chunk = 700
+                    var off = 0
+                    var idx = 0
+                    val total = (j.length + chunk - 1) / chunk
+                    while (off < j.length) {
+                        idx++
+                        android.util.Log.i("OAS_OCRMAT", "part $idx/$total " +
+                            j.substring(off, minOf(off + chunk, j.length)))
+                        off += chunk
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("OAS_OCRMAT", "ocr_modules_probe failed: ${t.message}", t)
+                }
                 // BG-43：真实游戏界面 OCR（只截图、不点击）。需单独哨兵 files/oas/probe_game
                 if (java.io.File(context.filesDir, "oas/probe_game").exists()) {
                     val gameDid = DisplayServer.create(1280, 720, 320, "oas")

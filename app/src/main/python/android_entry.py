@@ -880,6 +880,60 @@ def _finish_selftest(cache, checks, info, perf, fatal):
     return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+def ocr_modules_probe() -> str:
+    """BG-72：`module/ocr` 逐模块 import 矩阵（与 BG-49 的 device 矩阵同格式）。
+
+    为什么单测它：`module/atom/ocr.py`、`script.py`、`server.py` 全都 `from module.ocr...`，
+    而 `module/ocr/**` 一直是 exclude —— **离「OAS 逻辑真正跑起来」最近的一步卡在它身上**。
+    只 import，**不实例化、不加载模型、不连设备**。
+    """
+    try:
+        import importlib
+        import json
+
+        import importlib.util
+        if importlib.util.find_spec("module.ocr") is None:
+            return json.dumps({
+                "ok": False,
+                "err": "module/ocr 未打包（build.gradle 里仍 exclude，见 BG-72）；解禁需先补 zerorpc/cn2an",
+            }, ensure_ascii=False)
+
+        mods = [
+            "module.ocr.base_ocr",
+            "module.ocr.models",
+            "module.ocr.ppocr",
+            "module.ocr.rpc",
+            "module.ocr.sub_ocr",
+            "module.ocr.utils",
+        ]
+        rows = []
+        missing = {}
+        for m in mods:
+            try:
+                importlib.import_module(m)
+                rows.append({"m": m.replace("module.ocr.", ""), "ok": True})
+            except BaseException as exc:  # noqa: BLE001
+                miss = getattr(exc, "name", None) or ""
+                if miss:
+                    missing[miss.split(".")[0]] = missing.get(miss.split(".")[0], 0) + 1
+                rows.append({
+                    "m": m.replace("module.ocr.", ""),
+                    "ok": False,
+                    "err": "%s: %s" % (type(exc).__name__, str(exc)[:70]),
+                    "missing": miss,
+                })
+        return json.dumps({
+            "ok": True,
+            "total": len(rows),
+            "ok_n": sum(1 for r in rows if r["ok"]),
+            "missing_top": dict(sorted(missing.items(), key=lambda kv: -kv[1])),
+            "rows": rows,
+        }, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)},
+                          ensure_ascii=False)
+
+
 def game_probe(display_id) -> str:
     """BG-43：**真实游戏界面**的 OCR 复验 —— 只截图 + det/rec，**一次点击都不发**。
 
