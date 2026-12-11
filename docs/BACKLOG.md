@@ -96,6 +96,14 @@
   - ② **`[S3]` 只认名字不认状态**：补丁被判 `broken` 时 `fetch_vendor --check` 也会打印它的文件名 → S3 仍 OK。设计上只管「孤儿」没错，但文案「均被识别」容易被读成「补丁都对」。应带状态摘要（applied/broken 计数），broken>0 至少降为警告
   - ③ **`[S3]` 吞掉 fetch_vendor 的失败原因**：`CHKP=$(… || true)` 后若 fetch_vendor 异常退出且未打印文件名，gate 只显示「未识别: x.patch」，看不到原始错误；S4 有 `printf … | tail -3`，S3 没有
   - 归属：主 AI；必审（改 `tools/gate.sh`）
+- [ ] **BG-77 门禁的第 3 层没固化：每个 `[S]` 项都要有「能把它打红的反例」**
+  - 现状：`[S3]` 是靠**临时**做变异测试才证伪第一版 grep 空壳的（把 `fetch_vendor.sh` 退回硬编码 → `GATE: FAIL orphan-patch`），那次操作**没写进任何脚本/文档**；下次改门禁，同样可以“看起来对”就合入
+  - 目标形态：`tools/` 下新增一个反例脚本（`test_gate_items`），对每个 `[S]` 项构造一个必然变红的反例，跑 gate 断言 `GATE: FAIL <该项名>`，再还原；由 `[S4]` 自己调用（门禁自证）
+  - 三个现有项的反例：`[S1]` 临时造语法错脚本 → 期望 `FAIL shell-syntax`；`[S3]` 把 `fetch_vendor` 退回只认一个补丁 → 期望 `FAIL orphan-patch`；`[S4]` 让某个 selftest 必然失败（或输出 `SKIP`）→ 期望 `FAIL selftest:*`
+  - 约束：反例必须**可逆**（`cp` 备份 + `trap` 还原，失败也不留脏文件）；不得在仓库留下临时脚本
+  - 前提：先做 **BG-76①**（`[S4]` 需把 `SKIP` 当未测），否则「反例脚本自身 SKIP」又会假通过
+  - 归属：主 AI；必审（新增 `tools/` 下反例脚本 + 改 `tools/gate.sh`）
+  - 来源：本会话 PR #105 的临时变异测试，未固化
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
