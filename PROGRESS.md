@@ -11,7 +11,7 @@
 - 可分发 APK：`app/build/outputs/apk/debug/app-debug.apk`（字节以 `ls -l` 为准）
 - **L2 烟测**：`vendor/oas` 作额外 Python 源根并**排除 `tasks/**` 等**；`module/base` 子集探针 `smoke_base()` 在机内 **ok=8/fail=0**（仅依赖 `rich`）`module/device/**` 已解禁：33 模块仅 **4 可 import**（缺 adbutils/pydantic/u2，多属用不到的后端），但 `method/android_impl` 可 import（截图/点击**未实跑**，证据 `20261206-0052`）；`module/config/**` 缺 pydantic
 - **BG-40/41**：rec、det 均真机跑通（`20261125-0832`/`20261126-1512`）。**L2 验收① 已跑通**：虚拟屏 grab→det&rec→tap→ROI 复核，三项齐（反例 `blank_roi=0`、正例 `roi=149.68` 白→红、`match=target`）；settle630/grab39/tap105 ms，证据 `20261210-2103`；靶子自建。**BG-43 真实界面 OCR 已通**（`用户`0.9958；两次 `在连接服务器` 0.9974→0.8922 会抖，零点击，`20261210-2308`）；主界面与点击**未验**
-- **`module/ocr` 矩阵**：6 模块仅 **2 可加载**，卡 `zerorpc`(3)/`cn2an`(1)（BG-72，`20261211-2014`）
+- **`module/ocr` 已解禁**：6/6 可加载 + OAS `Digit` 可用（`20261211-2147`）；APK 69.4→**85.6 MB**；未调 `BaseCor.ocr()`
 - **`Device.startApp()` 已改 `am start -n` + 轮询 `pidof`**（不用 `-W` 避免长持锁）；**真机已验证**（2026-11-25）：`am start` 后 rotation 0→0，`monkey` 后 0→1（证据 `docs/evidence/20261125-0617-monkey-vs-amstart-rotation-真机对照.md`）（monkey 仅测试用；见 `docs/evidence/20261125-0530-monkey-rotation-未定因.md`）
 
 ## BG-34 结论（已结案；细节见 evidence）
