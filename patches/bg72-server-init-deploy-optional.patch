@@ -1,0 +1,15 @@
+--- a/vendor/oas/module/server/__init__.py
++++ b/vendor/oas/module/server/__init__.py
+@@ -1,5 +1,9 @@
+ # This must be the first to import
+ from module.logger import logger  # Change folder
+-import deploy.logger
+-
+-deploy.logger.logger = logger
++try:
++    import deploy.logger
++    deploy.logger.logger = logger
++except ImportError:
++    # Android APK：`deploy/` 被 build.gradle 整体排除（BG-72）。此处唯一用途是给
++    # deploy 那边的 logger 换个实现，缺失时不影响 OCR/脚本逻辑。
++    pass
