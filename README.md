@@ -19,10 +19,9 @@
 | L2 引擎接入 | 把 OAS Python 引擎装进 APK 并在真机跑 | 子集已跑通（`module/base` ok=8 / fail=0） |
 | L3 产品 | 任务调度、配置、UI、分发 | 0 |
 
-> 📌 **接手开发（人或 AI）先读三份，一屏读完**：
-> [**AGENTS.md**](AGENTS.md) 规矩（什么不许做）· [**PROGRESS.md**](PROGRESS.md) 位置（现在干到哪、下次从哪接）· [**DECISIONS.md**](DECISIONS.md) 决定（为什么这么定、怎么退回去）。
-> 三份之外都是**按需深读**：全量待办 [docs/BACKLOG.md](docs/BACKLOG.md)、流程手册 [docs/WORKFLOW.md](docs/WORKFLOW.md)、历史台账 [docs/HANDOFF.md](docs/HANDOFF.md)（**状态已过期，只作历史**）。
-> 📁 交接包只留最新一份（`docs/handoff/`），旧包不归档、不堆积，历史见 `git log -- docs/handoff/`
+> 📌 **本仓库只装项目本体**：源码、构建配置、补丁、第三方许可，加上这几份文档。
+> 开发流程记录（进度看板、决策台账、待办、交接包、实验证据、审查结论）只在开发机本地维护，**不随仓库分发**。
+> 因此干净克隆上不该有任何缺件：`tools/gate.sh --static` 在没有这些文件的克隆里同样应通过，相关检查项会打印 SKIP 并说明原因。
 > 阶段 1 虚拟屏的设计、socket 协议、7 项实测数据、参考实现对照见 **[docs/BACKGROUND.md](docs/BACKGROUND.md)**。
 > 阶段 0 的历史踩坑记录见 [docs/PORTING.md](docs/PORTING.md)（历史档案，其中 `wm size` 相关结论已废弃）。
 > 第三方代码许可（scrcpy / OAS / 仅借鉴的 AGPL 项目）见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
