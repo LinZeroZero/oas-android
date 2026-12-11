@@ -205,6 +205,28 @@ cmd_merge() {
     echo "  main = $(git rev-parse --short main)"
 }
 
+# 生成送审材料四行（WORKFLOW §5「送审材料形态」）：手抄最易错的就是 compare 的两个 sha，
+# 2026-12-11 的 #99 就抄错了 base，导致 91% 的 diff 是别人的改动。
+cmd_dispatch() {
+    n=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --*) shift;;
+            *) [ -z "$n" ] && n="$1"; shift;;
+        esac
+    done
+    [ -n "$n" ] || { echo "PR: FAIL 缺 PR 号"; exit 1; }
+    have_gh || { echo "PR: FAIL dispatch 需要 gh"; exit 1; }
+    url=$(gh pr view "$n" --json url --jq .url) || { echo "PR: FAIL 取 url 失败"; exit 1; }
+    base=$(gh pr view "$n" --json baseRefOid --jq .baseRefOid) || { echo "PR: FAIL 取 base 失败"; exit 1; }
+    head=$(gh pr view "$n" --json headRefOid --jq .headRefOid) || { echo "PR: FAIL 取 head 失败"; exit 1; }
+    purpose=$(gh pr view "$n" --json body --jq '.body' 2>/dev/null         | awk 'f && NF {sub(/^[[:space:]]+/, ""); print; exit} /^## *目的/ {f=1}')
+    [ -n "$purpose" ] || purpose="<从 PR 正文「目的」段取一句>"
+    repo=$(gh pr view "$n" --json url --jq .url | sed -E 's#https://github.com/##; s#/pull/.*##')
+    printf '%s
+'         "请评审 PR：$url"         "确切范围（GitHub compare）：https://github.com/$repo/compare/$base..$head"         "目的：$purpose"         "请使用 代码审查 技能审查。"
+}
+
 cmd_cleanup() {
     echo "本地非 main 分支:"
     git for-each-ref --format='  %(refname:short)' refs/heads | grep -v '^  main$' || echo "  （无）"
@@ -227,8 +249,9 @@ case "$sub" in
     create)  cmd_create "$@";;
     ready)   cmd_ready "$@";;
     merge)   cmd_merge "$@";;
+    dispatch) cmd_dispatch "$@";;
     cleanup) cmd_cleanup;;
-    *) echo "用法: bash tools/pr.sh {status|create|ready|merge|cleanup} ... [--dry-run]"; exit 2;;
+    *) echo "用法: bash tools/pr.sh {status|create|ready|merge|dispatch|cleanup} ... [--dry-run]"; exit 2;;
 esac
 echo "---"
 if [ -n "$FAILED" ]; then echo "PR: FAIL $FAILED"; exit 1; fi
