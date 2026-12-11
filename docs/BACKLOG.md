@@ -82,10 +82,8 @@
   - 方向：删一句已废历史腾等量空间（候选：会话名册里的旧棒次）
   - 归属：主 AI；必审（改 `AGENTS.md`）
   - 来源：PR #86 第 4 轮 🟢#4、第 5 轮 🟢#3
-- [ ] **BG-60 送审材料四行式未成文**：正确形状＝`请评审 PR` / `确切范围（GitHub compare）` / `目的` / `请使用 代码审查 技能审查`；仓内 `grep -rn '请评审\|确切范围'` = 0 命中，主 AI 只能凭记忆拿 `§5` 现拼，结果漏了 compare 链接与技能行、又塞进 §5 抄表与自判结论
-  - 方向：写进 `docs/WORKFLOW.md §5`（四行逐字模板 + 「材料形状不归作者裁量」）
-  - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）
-  - 来源：2026-12-04 用户当场指正
+- [x] **BG-60 送审材料四行式未成文**（**2026-12-10 已落盘**：`docs/WORKFLOW.md §5` 新增「送审材料形态（四行式，逐字）」，含 `text` 围栏模板、禁增删行、围栏是形态要求、compare 用两个 40 位 sha）
+  - 触发：同一会话里错三次（漏 compare URL 并抄检查表 / 漏技能行 / 漏代码围栏）——根因一直是「无可抄模板」
 - [ ] **BG-61 `pr.sh` 的 approve 闸没有「抽审免 APPROVE」通道，与 `AGENTS §1` 直接冲突**：§1 写抽审（`PROGRESS`/`BACKLOG`/`README`/`CHANGELOG`/`docs/(handoff|evidence|research|reviews|adr)`）「不阻塞合并」，但 `ready`/`merge` 一律要求最新一条 `REVIEW: APPROVE @<headRefOid>` ⇒ 抽审单要么让审查位白跑一趟、要么只能绕开 `pr.sh` 直用 `gh pr merge`
   - 实例（2026-12-04）：PR #88（只改 `docs/BACKLOG.md`）用户签发「合」后无 APPROVE 评论，按 §1 用 `gh pr merge --match-head-commit` 合并，绕闸已在 PR 正文与你当前对话里披露
   - 方向：给 `pr.sh` 加显式入口（如 `--tier audit`）**且必须机器判定改动文件全在抽审白名单**（查 `git diff --name-only <base>...HEAD`），否则「抽审」会沦为万能绕闸口令
