@@ -72,6 +72,11 @@
   - 归属：主 AI；抽审（纯 docs）
   - 扩展（PR #80）：`AGENTS.md` 与 `tools/*.sh` 同样不在 ⑨ 扫描面（⑨ 只枚举 `README.md` + `docs/*.md`）→ AGENTS 里写的 `bash tools/teardown.sh` 改名/移动后无人发现
   - 扩展（PR #82）：⑨ 只枚举 `README.md` + `docs/*.md`，⑤ 只扫 `.github/` 下代码类扩展名（不含 `.md`）→ `.github/**/*.md` 里新增的仓内引用（如 PR 模板里的 `tools/gate.sh`/`AGENTS.md`）同样永不校验
+- [ ] **BG-72 `module/ocr` 解禁前置：`zerorpc` shim + `cn2an`**（矩阵已测 2026-12-11）
+  - 结果：6 模块仅 **2 可加载**（`ppocr`/`utils`）；卡 `zerorpc`（3：`base_ocr`/`models`/`rpc`）与 `cn2an`（1：`sub_ocr`）；证据 `docs/evidence/20261211-2014-BG-72-ocr-modules-matrix.md`
+  - 定性：`zerorpc` 仅在 `rpc.py:12` 顶部 import、函数体内才用于「OCR 独立进程」路径，且 `ModelProxy` **不继承**它 ⇒ App 内可用**空模块 shim**（调用即抛带说明的 RuntimeError，防误用）；`cn2an` 做中文数字转换、**真需要**，纯 Python 大概率可 pip 装
+  - 动作：① 加 `zerorpc.py` shim ② `pip install cn2an` 试装 ③ 6/6 后正式删掉 `exclude module/ocr/**` 并跑一次 OAS 自己的 `Full`/`Single`
+  - 归属：主 AI；必审（改 `app/`）
 - [ ] **BG-54 §5 检查表没有 PR 正文项 → PR 模板的两个「必填」是纸面必填**：`WORKFLOW §5` 八条全看 diff/文件，`gate.sh` 不读 PR 正文（`grep -c 'gh pr'` = 0）→ 作者空着交、审查方按 §5 照样能给 PASS（与 D-014「只写文档不写门禁，靠自觉必然失效」同型）
   - 方向：规则单（另开一单；编号届时按 `DECISIONS.md` 末条现取，勿预设）重写 §5 时加第 9 项「PR 正文：验证段有命令+结果、缺点与未做非空、无自测值冒充结论」
   - 归属：主 AI；必审（改 `docs/WORKFLOW.md`）

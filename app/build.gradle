@@ -66,6 +66,7 @@ android {
                 srcDirs += ['../vendor/oas']
                 exclude 'tasks/**'
                 exclude 'module/gui/**'
+                // BG-72 矩阵已测：6 模块中 2 可加载，卡 zerorpc(3)/cn2an(1)；解禁需先补这两个，故仍 exclude。
                 exclude 'module/ocr/**'
                 exclude 'module/daemon/**'
                 // BG-49：2026-12-06 放开 module/device/**，先只做 import 矩阵（不实例化、不连设备）
