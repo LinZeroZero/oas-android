@@ -29,6 +29,7 @@ object RootShell {
     @Volatile
     private var workingPrefix: Array<String>? = null
 
+    @JvmStatic
     fun exec(command: String, timeoutMs: Long = 10_000): ShellResult {
         workingPrefix?.let { prefix ->
             runCatching { return execWith(prefix, command, timeoutMs) }
@@ -81,19 +82,23 @@ object RootShell {
         return ShellResult(process.exitValue(), output)
     }
 
+    @JvmStatic
     fun hasRoot(): Boolean {
         val result = exec("id")
         return result.output.contains("uid=0")
     }
 
     /** 用 root 截屏到 App 自己的目录（避免 /data/local/tmp 的权限问题）。 */
+    @JvmStatic
     fun captureScreenshot(target: File, timeoutMs: Long = 20_000): ShellResult {
         target.parentFile?.mkdirs()
         if (target.exists()) target.delete()
         return exec("screencap -p '${target.absolutePath}'", timeoutMs)
     }
 
+    @JvmStatic
     fun screenSize(): String = exec("wm size").output
 
+    @JvmStatic
     fun screenDensity(): String = exec("wm density").output
 }
