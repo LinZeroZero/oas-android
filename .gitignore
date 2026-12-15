@@ -1,0 +1,68 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# --- 构建产物 / 缓存（可再生） ---
+/app/build
+/build
+/.kotlin
+/.gradle
+/poc/displayserver/build
+# daemon jar 是构建产物：由 bash tools/build_displayserver.sh 生成并自动拷入
+# server.jar 纳入版本控制（18KB，CI 做漂移检测）
+# 打包进 APK 的 python 中间产物
+/app/src/main/python/**/*.pyc
+
+# --- 大体积原始帧（统计值已入 JSON，PNG 预览保留） ---
+*.raw
+
+# --- Operit 平台自身的备份/配置（不属于源码，也不该提交） ---
+/.backup
+/.operit
+
+# --- 发布物 / 大二进制（不进 git，构建可再生） ---
+/dist/*.apk
+
+# --- 上游第三方源码（不进仓库，用 docs/UPSTREAM.md + tools/fetch_vendor.sh 复现）---
+/vendor
+# --- 历史备份区（只留本地）---
+/staging
+# --- 密钥（绝不入库）---
+.netrc
+*.token
+*.pem
+*_rsa
+
+# --- 门禁自证的两个临时反例（跑完即删；加 ignore 防止被 git add -A 夹带）---
+/tools/zz-selfproof-bad.sh
+/tools/test_zz_selfproof_fail.sh
+# --- 开发流程物料：只在开发机本地维护，不入库、勿 add ---
+# （进度看板/决策台账/待办/交接包/实验证据/审查结论/调研记录）
+/AGENTS.md
+/PROGRESS.md
+/DECISIONS.md
+/docs/BACKLOG.md
+/docs/WORKFLOW.md
+/docs/HANDOFF.md
+/docs/handoff/
+/docs/evidence/
+/docs/reviews/
+/docs/research/
+
+# --- 大件/一次性快照：本地保留，不入库 ---
+/poc/frames/
+/tools/aapt2/aapt2-arm64-v8a
+/docs/LESSONS.md
+/docs/LESSONS-INDEX.md
