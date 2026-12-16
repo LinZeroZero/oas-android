@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.os.StatFs
 import org.json.JSONObject
 import org.onmyoji.oas.android.python.PyRuntime
+import org.onmyoji.oas.android.root.Device
+import org.onmyoji.oas.android.service.KeepAliveService
 import org.onmyoji.oas.android.root.DisplayServer
 import org.onmyoji.oas.android.root.RootShell
 import java.io.File
@@ -145,6 +147,56 @@ object SelfCheck {
                         android.util.Log.e("OAS_GAME", "create display 失败（did=$gameDid）")
                     }
                 }
+            // BG-83 阶段 2：对 shell 已抓好的 PNG 做离线 OCR（cue 文件：files/oas/ocr_file.txt 里一行路径）。
+            // 为什么不直接探针里抓屏：探针要把游戏拉回前台 → app 变后台 → 被 freezer 冻在 OCR 中途。
+            // 改成「shell 抓屏/点击 → app 前台读图」，app 始终在前台。
+            val ocrCue = java.io.File(context.filesDir, "oas/ocr_file.txt")
+            if (ocrCue.exists()) {
+                runCatching {
+                    val png = ocrCue.readText().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: ""
+                    if (png.isNotEmpty()) {
+                        val out = PyRuntime.call("ocr_file_probe", png)
+                        android.util.Log.i("OAS_COURT", "ocr_file " + out.take(200))
+                    }
+                }.onFailure {
+                    android.util.Log.e("OAS_COURT", "ocr_file_probe failed: ${it.message}", it)
+                }
+            }
+            // BG-83：游戏内主界面（庭院）验证 —— **主屏当前画面**（display 0）。哨兵 files/oas/probe_game_main
+            //  零点击档：把游戏拉回前台 → root screencap 主屏 → det+rec（不动虚拟屏）。
+            //  单次点击档：若另有 files/oas/probe_game_tap.txt（白名单关键词，每行一个），
+            //  则多一步「安全 tap + BACK 收回」；全屏命中黑名单（抽卡/强化/御魂…）就中止不点。
+            if (java.io.File(context.filesDir, "oas/probe_game_main").exists()) {
+                // freezer 会冻结后台 app：探针把游戏拉回前台后本进程就是「后台」了（实测被冻在 OCR 中途）。
+                // 所以先起前台服务保活，跑完再停。
+                val kaErr = runCatching { KeepAliveService.start(context) }.getOrNull()
+                if (kaErr != null) android.util.Log.w("OAS_COURT", "keepalive start: $kaErr")
+                try {
+                    val cfg = java.io.File(context.filesDir, "oas/probe_game_tap.txt")
+                    val out = PyRuntime.call(
+                        "courtyard_probe",
+                        if (cfg.exists()) cfg.absolutePath else ""
+                    )
+                    val chunk = 700
+                    var off = 0
+                    var idx = 0
+                    val total = (out.length + chunk - 1) / chunk
+                    while (off < out.length) {
+                        idx++
+                        android.util.Log.i(
+                            "OAS_COURT",
+                            "part $idx/$total " + out.substring(off, minOf(off + chunk, out.length))
+                        )
+                        off += chunk
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("OAS_COURT", "courtyard_probe failed: ${t.message}", t)
+                } finally {
+                    // 🟢#2：探针把游戏拉到前台后本进程在后台——这里把 app 拉回前台，免得后续自检在后台跑。
+                    runCatching { Device.startApp(context.packageName) }
+                    runCatching { KeepAliveService.stop(context) }
+                }
+            }
             }
             CheckItem("Python 运行时", CheckState.OK, hello)
         }.also(onItem)

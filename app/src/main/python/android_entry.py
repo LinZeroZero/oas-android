@@ -1360,3 +1360,265 @@ def ocr_probe() -> str:
         err = traceback.format_exc()
         log("OCR probe FAILED: " + err.replace("\n", " | ")[:1500])
         return json.dumps({"ok": False, "error": err}, ensure_ascii=False)
+
+
+def courtyard_probe(cfg_path: str = "") -> str:
+    """BG-83：游戏内主界面（庭院）验证 —— 主屏当前画面（display 0）。
+
+    零点击档（cfg 为空 / 文件不存在）：把游戏拉到前台 → root screencap 主屏 → det+rec，
+      只返回前 24 块文字的文本/分数/框（框为**主屏像素坐标**）。一次点击都不发。
+
+    单次点击档（cfg 存在，内容是白名单关键词，每行一个）：
+      1) 先查全屏黑名单（抽卡/召唤强化御魂等）；命中任何一条 → **不点击**，直接 abort；
+      2) 在白名单关键词里找命中的 OCR 框 → `input tap` 框中心（主屏坐标）；
+      3) 再截一帧、再 OCR，报告新出现/消失的文字；若新界面出现黑名单词 → 立刻 BACK；
+      4) 发 KEYCODE_BACK 收回（**不算 tap**），并截第三帧确认回到原界面。
+
+    已知限制（写在这里）：主屏不是 1280x720 识别画布，本探针验的是「真实游戏内容能不能识别、
+    游戏内一次 tap 能不能生效」，不代替虚拟屏画布验收（后者由 BG-64 靶子闭环证明）。
+    """
+    # _ret 必须定义在 try 之前：评审 🟡#1 —— 若 Device/TextSystem 等一抛异常，
+    # except 里的 _ret(...) 会变成 UnboundLocalError，把原错误和落盘一起吞掉。
+    import json
+    import os
+    import tempfile
+
+    def _ret(payload):
+        try:
+            with open(os.path.join(tempfile.gettempdir(), "courtyard-probe.json"),
+                      "w", encoding="utf-8") as fp:
+                json.dump(payload, fp, ensure_ascii=False, indent=1)
+        except BaseException:
+            pass
+        return json.dumps(payload, ensure_ascii=False)
+
+    try:
+        import cv2
+        import numpy as np
+        from java import jclass
+        from java.io import File
+        from ppocronnx.predict_system import TextSystem
+
+        Device = jclass("org.onmyoji.oas.android.root.Device")
+        RootShell = jclass("org.onmyoji.oas.android.root.RootShell")
+        GAME_PKG = "com.netease.onmyoji"
+        FORBIDDEN = ["抽卡", "召唤", "神秘", "十连", "招募", "符咒", "勾玉", "购买", "充值",
+                     "强化", "御魂", "探索", "挑战", "觉醒", "结界", "突破", "加成", "消耗",
+                     "确定", "确认"]
+
+        t_start = time.perf_counter()
+        pid0 = int(Device.appPid(GAME_PKG))
+
+        def _shot(name):
+            """截屏并读回：返回 (img, err)。err 非 None 时带 ShellResult 细节
+            （评审 🟢#4——以前失败只能看到泛化的 cv2.imread=None）。"""
+            p = os.path.join(tempfile.gettempdir(), name)
+            res = RootShell.captureScreenshot(File(p), 20000)
+            img = cv2.imread(p, cv2.IMREAD_COLOR)
+            err = None
+            if img is None:
+                err = "screencap code=%s timedOut=%s out=%s" % (
+                    getattr(res, "code", "?"), getattr(res, "timedOut", "?"),
+                    str(getattr(res, "output", ""))[:120])
+            return img, err
+
+        ocr = TextSystem()
+
+        # （_ret 已提到 try 之前定义，见评审 🟡#1）
+
+        def _ocr(img, limit=24):
+            # 主屏 2412x1080 直接喂 det 检出率差（实测只有 4 块）：先降到 1280 宽（OAS 口径）再 OCR，
+            # 框乘回主屏像素坐标，tap 才用得上。
+            f = 1.0
+            if img.shape[1] > 1600:
+                f = img.shape[1] / 1280.0
+                h = int(round(img.shape[0] / f))
+                img = cv2.resize(img, (1280, h), interpolation=cv2.INTER_AREA)
+            t0 = time.perf_counter()
+            rs = ocr.detect_and_ocr(img, drop_score=0.3)
+            ms = (time.perf_counter() - t0) * 1000.0
+            items = []
+            for it in rs[:limit]:
+                xs = [int(pt[0] * f) for pt in it.box]
+                ys = [int(pt[1] * f) for pt in it.box]
+                items.append({"t": it.ocr_text, "s": round(float(it.score or 0.0), 4),
+                              "box": [min(xs), min(ys), max(xs), max(ys)]})
+            return rs, items, ms
+
+        # 把游戏拉到前台（现成方法：am start -n + pidof 轮询，不用 monkey），等画面起来
+        launch = False
+        try:
+            launch = bool(Device.startApp(GAME_PKG))
+        except BaseException as exc:  # noqa: BLE001
+            launch = False
+        time.sleep(1.8)
+
+        img1, shot_err1 = _shot("oas-courtyard-1.png")
+        if img1 is None:
+            return _ret({"ok": False, "err": "screencap 失败：%s" % shot_err1,
+                         "launch": launch, "pid0": pid0})
+        # 帧稳定性（评审 💡#6）：再抓一帧报两帧平均差；差大就等 0.6s 重抓一次
+        img1b, _ = _shot("oas-courtyard-1b.png")
+        frame_diff = None
+        if img1b is not None and img1b.shape == img1.shape:
+            frame_diff = round(float(np.abs(img1.astype(np.int16)
+                                           - img1b.astype(np.int16)).mean()), 2)
+            if frame_diff > 3.0:
+                time.sleep(0.6)
+                img1, shot_err1 = _shot("oas-courtyard-1.png")
+                if img1 is None:
+                    return _ret({"ok": False, "err": "screencap 失败：%s" % shot_err1,
+                                 "launch": launch, "pid0": pid0})
+        rs1, items1, ms1 = _ocr(img1)
+        text1 = " | ".join(it.ocr_text for it in rs1)
+        hit1 = [w for w in FORBIDDEN if w in text1]
+        out = {
+            "mode": "ocr_tap" if (cfg_path and os.path.isfile(cfg_path)) else "ocr_only",
+            "pid0": pid0, "launch": launch, "frame_diff": frame_diff,
+            "settle_ms": 1800, "frame": "%dx%d" % (img1.shape[1], img1.shape[0]),
+            "n_text": len(rs1), "texts": items1,
+            "ocr_ms": round(ms1, 1), "forbidden_hit": hit1,
+        }
+
+        if not cfg_path or not os.path.isfile(cfg_path):
+            out["ok"] = bool(len(rs1) > 0 and not hit1)
+            out["total_ms"] = round((time.perf_counter() - t_start) * 1000.0, 1)
+            return _ret(out)
+
+        # 配置格式：每行一个白名单关键词；另支持 key=value：
+        #   back=0   不发送 KEYCODE_BACK（进游戏/关弹窗这类步骤不自己退回去）
+        #   wait=N   点击后等待秒数（默认 1.3）
+        back = True
+        tap_wait = 1.3
+        with open(cfg_path, "r", encoding="utf-8") as fp:
+            whitelist = []
+            for ln in fp:
+                t = ln.strip()
+                if not t or t.startswith("#"):
+                    continue
+                if t == "back=0":
+                    back = False
+                elif t.startswith("wait="):
+                    try:
+                        tap_wait = float(t.split("=", 1)[1])
+                    except ValueError:
+                        pass
+                else:
+                    whitelist.append(t)
+        out["whitelist"] = whitelist
+        out["cfg"] = {"back": back, "wait": tap_wait}
+        if hit1:
+            out["ok"] = False
+            out["aborted"] = "forbidden_on_screen:" + ",".join(hit1)
+            out["total_ms"] = round((time.perf_counter() - t_start) * 1000.0, 1)
+            return _ret(out)
+
+        target = None
+        hit_word = ""
+        for it in rs1:
+            for w in whitelist:
+                if w in it.ocr_text:
+                    target, hit_word = it, w
+                    break
+            if target is not None:
+                break
+        if target is None:
+            out["ok"] = False
+            out["aborted"] = "target_not_found"
+            out["total_ms"] = round((time.perf_counter() - t_start) * 1000.0, 1)
+            return _ret(out)
+
+        xs = [int(pt[0]) for pt in target.box]
+        ys = [int(pt[1]) for pt in target.box]
+        cx, cy = sum(xs) // len(xs), sum(ys) // len(ys)
+        r = RootShell.exec("input tap %d %d" % (cx, cy), 8000)
+        time.sleep(tap_wait)
+
+        img2, _ = _shot("oas-courtyard-2.png")
+        rs2, items2, ms2 = _ocr(img2) if img2 is not None else ([], [], 0.0)
+        s1 = set(it.ocr_text for it in rs1)
+        s2 = set(it.ocr_text for it in rs2)
+        text2 = " | ".join(it.ocr_text for it in rs2)
+        hit2 = [w for w in FORBIDDEN if w in text2]
+
+        if back:
+            rb = RootShell.exec("input keyevent 4", 8000)   # BACK（不是 tap）
+            time.sleep(0.9)
+            img3, _ = _shot("oas-courtyard-3.png")
+            rs3, items3, _ = _ocr(img3) if img3 is not None else ([], [], 0.0)
+            s3 = set(it.ocr_text for it in rs3)
+            back_restored = bool(len(s3 & s1) >= max(1, len(s1) - 2))
+            back_rc = int(rb.code)
+        else:
+            back_restored = None
+            back_rc = -1
+
+        out["target"] = {"word": hit_word, "text": target.ocr_text,
+                         "score": round(float(target.score or 0.0), 4), "xy": [cx, cy]}
+        out["tap"] = {"rc": int(r.code), "out": str(r.output)[:120]}
+        out["after"] = {"n_text": len(rs2), "added": sorted(s2 - s1)[:12],
+                        "removed": sorted(s1 - s2)[:12], "forbidden_hit": hit2,
+                        "ocr_ms": round(ms2, 1)}
+        out["back"] = {"rc": back_rc, "restored": back_restored, "n_text": (len(rs3) if back else 0)}
+        out["total_ms"] = round((time.perf_counter() - t_start) * 1000.0, 1)
+        out["ok"] = bool(r.code == 0 and (s2 - s1 or s1 - s2) and not hit2)
+        return _ret(out)
+    except BaseException as exc:  # noqa: BLE001
+        import traceback
+        return _ret({"ok": False,
+                     "err": "%s: %s | %s" % (type(exc).__name__, exc,
+                                              traceback.format_exc()[-500:])})
+
+
+def ocr_file_probe(png_path: str) -> str:
+    """BG-83 阶段 2：只对一个已保存的 PNG 做 det+rec（不截屏、不点击、不切前台）。
+
+    为什么改成这样：探针把游戏拉回前台后，OAS app 变成后台就可能被 cached-app freezer 冻住
+    （实测冻在 OCR 中途）；改成「shell 抓屏/点击 → app 前台离线 OCR 文件」就碰不到 freezer。
+    输出写到 tempfile.gettempdir()/courtyard-probe.json（真机实测解析到 app 的 cache/chaquopy/tmp），返回同内容 JSON。
+    """
+    import json
+    import os
+    import tempfile
+    import time
+
+    out = {"ok": False}
+    try:
+        import cv2
+        from ppocronnx.predict_system import TextSystem
+
+        img = cv2.imread(png_path, cv2.IMREAD_COLOR)
+        if img is None:
+            out = {"ok": False, "mode": "ocr_file", "file": str(png_path),
+                   "err": "cv2.imread 返回 None"}
+        else:
+            f = 1.0
+            im2 = img
+            if img.shape[1] > 1600:
+                f = img.shape[1] / 1280.0
+                h = int(round(img.shape[0] / f))
+                im2 = cv2.resize(img, (1280, h), interpolation=cv2.INTER_AREA)
+            t0 = time.perf_counter()
+            rs = TextSystem().detect_and_ocr(im2, drop_score=0.3)
+            ms = (time.perf_counter() - t0) * 1000.0
+            texts = []
+            for it in rs[:24]:
+                xs = [int(pt[0] * f) for pt in it.box]
+                ys = [int(pt[1] * f) for pt in it.box]
+                texts.append({"t": it.ocr_text, "s": round(float(it.score or 0.0), 4),
+                              "box": [min(xs), min(ys), max(xs), max(ys)]})
+            out = {"ok": True, "mode": "ocr_file", "file": str(png_path),
+                   "frame": "%dx%d" % (img.shape[1], img.shape[0]),
+                   "n_text": len(rs), "texts": texts, "ocr_ms": round(ms, 1)}
+    except BaseException as exc:  # noqa: BLE001
+        import traceback
+        out = {"ok": False, "mode": "ocr_file", "file": str(png_path),
+               "err": "%s: %s | %s" % (type(exc).__name__, exc,
+                                       traceback.format_exc()[-500:])}
+    try:
+        with open(os.path.join(tempfile.gettempdir(), "courtyard-probe.json"),
+                  "w", encoding="utf-8") as fp:
+            json.dump(out, fp, ensure_ascii=False, indent=1)
+    except BaseException:
+        pass
+    return json.dumps(out, ensure_ascii=False)
