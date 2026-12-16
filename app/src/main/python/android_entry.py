@@ -1377,6 +1377,21 @@ def courtyard_probe(cfg_path: str = "") -> str:
     已知限制（写在这里）：主屏不是 1280x720 识别画布，本探针验的是「真实游戏内容能不能识别、
     游戏内一次 tap 能不能生效」，不代替虚拟屏画布验收（后者由 BG-64 靶子闭环证明）。
     """
+    # _ret 必须定义在 try 之前：评审 🟡#1 —— 若 Device/TextSystem 等一抛异常，
+    # except 里的 _ret(...) 会变成 UnboundLocalError，把原错误和落盘一起吞掉。
+    import json as _j
+    import os as _os
+    import tempfile as _tf
+
+    def _ret(payload):
+        try:
+            with open(_os.path.join(_tf.gettempdir(), "courtyard-probe.json"),
+                      "w", encoding="utf-8") as fp:
+                _j.dump(payload, fp, ensure_ascii=False, indent=1)
+        except BaseException:
+            pass
+        return _j.dumps(payload, ensure_ascii=False)
+
     try:
         import json
         import os
@@ -1405,14 +1420,7 @@ def courtyard_probe(cfg_path: str = "") -> str:
 
         ocr = TextSystem()
 
-        def _ret(payload):
-            # 结果落盘：logcat 缓冲会被刷掉（本轮踩过），文件才是可靠通道。
-            try:
-                with open(os.path.join(tempfile.gettempdir(), "courtyard-probe.json"), "w", encoding="utf-8") as fp:
-                    json.dump(payload, fp, ensure_ascii=False, indent=1)
-            except BaseException:
-                pass
-            return json.dumps(payload, ensure_ascii=False)
+        # （_ret 已提到 try 之前定义，见评审 🟡#1）
 
         def _ocr(img, limit=24):
             # 主屏 2412x1080 直接喂 det 检出率差（实测只有 4 块）：先降到 1280 宽（OAS 口径）再 OCR，
@@ -1542,7 +1550,10 @@ def courtyard_probe(cfg_path: str = "") -> str:
         out["ok"] = bool(r.code == 0 and (s2 - s1 or s1 - s2) and not hit2)
         return _ret(out)
     except BaseException as exc:  # noqa: BLE001
-        return _ret({"ok": False, "err": "%s: %s" % (type(exc).__name__, exc)})
+        import traceback
+        return _ret({"ok": False,
+                     "err": "%s: %s | %s" % (type(exc).__name__, exc,
+                                              traceback.format_exc()[-500:])})
 
 
 def ocr_file_probe(png_path: str) -> str:
@@ -1586,8 +1597,10 @@ def ocr_file_probe(png_path: str) -> str:
                    "frame": "%dx%d" % (img.shape[1], img.shape[0]),
                    "n_text": len(rs), "texts": texts, "ocr_ms": round(ms, 1)}
     except BaseException as exc:  # noqa: BLE001
+        import traceback
         out = {"ok": False, "mode": "ocr_file", "file": str(png_path),
-               "err": "%s: %s" % (type(exc).__name__, exc)}
+               "err": "%s: %s | %s" % (type(exc).__name__, exc,
+                                       traceback.format_exc()[-500:])}
     try:
         with open(os.path.join(tempfile.gettempdir(), "courtyard-probe.json"),
                   "w", encoding="utf-8") as fp:
