@@ -1366,7 +1366,7 @@ def courtyard_probe(cfg_path: str = "") -> str:
     """BG-83：游戏内主界面（庭院）验证 —— 主屏当前画面（display 0）。
 
     零点击档（cfg 为空 / 文件不存在）：把游戏拉到前台 → root screencap 主屏 → det+rec，
-      只返回前 20 块文字的文本/分数/框（框为**主屏像素坐标**）。一次点击都不发。
+      只返回前 24 块文字的文本/分数/框（框为**主屏像素坐标**）。一次点击都不发。
 
     单次点击档（cfg 存在，内容是白名单关键词，每行一个）：
       1) 先查全屏黑名单（抽卡/召唤强化御魂等）；命中任何一条 → **不点击**，直接 abort；
@@ -1379,25 +1379,22 @@ def courtyard_probe(cfg_path: str = "") -> str:
     """
     # _ret 必须定义在 try 之前：评审 🟡#1 —— 若 Device/TextSystem 等一抛异常，
     # except 里的 _ret(...) 会变成 UnboundLocalError，把原错误和落盘一起吞掉。
-    import json as _j
-    import os as _os
-    import tempfile as _tf
+    import json
+    import os
+    import tempfile
 
     def _ret(payload):
         try:
-            with open(_os.path.join(_tf.gettempdir(), "courtyard-probe.json"),
+            with open(os.path.join(tempfile.gettempdir(), "courtyard-probe.json"),
                       "w", encoding="utf-8") as fp:
-                _j.dump(payload, fp, ensure_ascii=False, indent=1)
+                json.dump(payload, fp, ensure_ascii=False, indent=1)
         except BaseException:
             pass
-        return _j.dumps(payload, ensure_ascii=False)
+        return json.dumps(payload, ensure_ascii=False)
 
     try:
-        import json
-        import os
-        import tempfile
-
         import cv2
+        import numpy as np
         from java import jclass
         from java.io import File
         from ppocronnx.predict_system import TextSystem
@@ -1413,10 +1410,17 @@ def courtyard_probe(cfg_path: str = "") -> str:
         pid0 = int(Device.appPid(GAME_PKG))
 
         def _shot(name):
+            """截屏并读回：返回 (img, err)。err 非 None 时带 ShellResult 细节
+            （评审 🟢#4——以前失败只能看到泛化的 cv2.imread=None）。"""
             p = os.path.join(tempfile.gettempdir(), name)
-            RootShell.captureScreenshot(File(p), 20000)
+            res = RootShell.captureScreenshot(File(p), 20000)
             img = cv2.imread(p, cv2.IMREAD_COLOR)
-            return img
+            err = None
+            if img is None:
+                err = "screencap code=%s timedOut=%s out=%s" % (
+                    getattr(res, "code", "?"), getattr(res, "timedOut", "?"),
+                    str(getattr(res, "output", ""))[:120])
+            return img, err
 
         ocr = TextSystem()
 
@@ -1447,19 +1451,30 @@ def courtyard_probe(cfg_path: str = "") -> str:
             launch = bool(Device.startApp(GAME_PKG))
         except BaseException as exc:  # noqa: BLE001
             launch = False
-            launch_err = "%s: %s" % (type(exc).__name__, exc)
         time.sleep(1.8)
 
-        img1 = _shot("oas-courtyard-1.png")
+        img1, shot_err1 = _shot("oas-courtyard-1.png")
         if img1 is None:
-            return _ret({"ok": False, "err": "screencap 失败（cv2.imread=None）",
+            return _ret({"ok": False, "err": "screencap 失败：%s" % shot_err1,
                          "launch": launch, "pid0": pid0})
+        # 帧稳定性（评审 💡#6）：再抓一帧报两帧平均差；差大就等 0.6s 重抓一次
+        img1b, _ = _shot("oas-courtyard-1b.png")
+        frame_diff = None
+        if img1b is not None and img1b.shape == img1.shape:
+            frame_diff = round(float(np.abs(img1.astype(np.int16)
+                                           - img1b.astype(np.int16)).mean()), 2)
+            if frame_diff > 3.0:
+                time.sleep(0.6)
+                img1, shot_err1 = _shot("oas-courtyard-1.png")
+                if img1 is None:
+                    return _ret({"ok": False, "err": "screencap 失败：%s" % shot_err1,
+                                 "launch": launch, "pid0": pid0})
         rs1, items1, ms1 = _ocr(img1)
         text1 = " | ".join(it.ocr_text for it in rs1)
         hit1 = [w for w in FORBIDDEN if w in text1]
         out = {
             "mode": "ocr_tap" if (cfg_path and os.path.isfile(cfg_path)) else "ocr_only",
-            "did": 0, "pid0": pid0, "launch": launch,
+            "pid0": pid0, "launch": launch, "frame_diff": frame_diff,
             "settle_ms": 1800, "frame": "%dx%d" % (img1.shape[1], img1.shape[0]),
             "n_text": len(rs1), "texts": items1,
             "ocr_ms": round(ms1, 1), "forbidden_hit": hit1,
@@ -1519,7 +1534,7 @@ def courtyard_probe(cfg_path: str = "") -> str:
         r = RootShell.exec("input tap %d %d" % (cx, cy), 8000)
         time.sleep(tap_wait)
 
-        img2 = _shot("oas-courtyard-2.png")
+        img2, _ = _shot("oas-courtyard-2.png")
         rs2, items2, ms2 = _ocr(img2) if img2 is not None else ([], [], 0.0)
         s1 = set(it.ocr_text for it in rs1)
         s2 = set(it.ocr_text for it in rs2)
@@ -1529,7 +1544,7 @@ def courtyard_probe(cfg_path: str = "") -> str:
         if back:
             rb = RootShell.exec("input keyevent 4", 8000)   # BACK（不是 tap）
             time.sleep(0.9)
-            img3 = _shot("oas-courtyard-3.png")
+            img3, _ = _shot("oas-courtyard-3.png")
             rs3, items3, _ = _ocr(img3) if img3 is not None else ([], [], 0.0)
             s3 = set(it.ocr_text for it in rs3)
             back_restored = bool(len(s3 & s1) >= max(1, len(s1) - 2))
@@ -1537,7 +1552,6 @@ def courtyard_probe(cfg_path: str = "") -> str:
         else:
             back_restored = None
             back_rc = -1
-            len3 = 0
 
         out["target"] = {"word": hit_word, "text": target.ocr_text,
                          "score": round(float(target.score or 0.0), 4), "xy": [cx, cy]}
@@ -1561,7 +1575,7 @@ def ocr_file_probe(png_path: str) -> str:
 
     为什么改成这样：探针把游戏拉回前台后，OAS app 变成后台就可能被 cached-app freezer 冻住
     （实测冻在 OCR 中途）；改成「shell 抓屏/点击 → app 前台离线 OCR 文件」就碰不到 freezer。
-    输出写到 app cache 的 courtyard-probe.json，返回同内容 JSON。
+    输出写到 tempfile.gettempdir()/courtyard-probe.json（真机实测解析到 app 的 cache/chaquopy/tmp），返回同内容 JSON。
     """
     import json
     import os
