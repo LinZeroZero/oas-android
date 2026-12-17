@@ -21,33 +21,37 @@ commit  = a9732b93bc643705496fec3d7fbc354e5c6f8bc4   (2026-12-17 fetch)
 patches = patches/bg72-server-init-deploy-optional.patch patches/oas-3.13.patch patches/p0b-android-impl.patch
 ```
 
-> 上一版 pin 是 `dev@f1ba2a5c`（2026-11-14）。2026-12-17 升到 `a9732b93`，3 个补丁重放全部 applied（`bash tools/fetch_vendor.sh --check` → CHECK: OK，`.oas-ref` 已生成）。
-> 升后实测：smoke_base ok=8/fail=0、ocr_modules 6/6（Digit after_process=1234）、device 矩阵 4/33、loop_probe roi 149.68 / blank_roi 0.0。
+> 上一版 pin 是 `dev@f1ba2a5c`（2026-11-14）；2026-12-17 升到 pin 块里的 commit，3 个补丁重放全部 applied
+> （`bash tools/fetch_vendor.sh --check` → `CHECK: OK`；`.oas-ref` 已生成，内容与 pin 块逐字相同）。
+> 升后实测**未留证据文件**（`docs/evidence/` 无 `20261217*` 条目）→ 按 D-042 以下数字一律 TODO(未核)：
+> smoke_base ok=8/fail=0、ocr_modules 6/6（Digit after_process=1234）、device 矩阵 4/33、loop_probe roi 149.68 / blank_roi 0.0。
 
-**怎么确定的**（可重复验证，不是猜的）：
+**怎么确定的**（可重复验证，不联网也能验）：
 
 ```bash
-# ① 浅克隆上游默认分支
-git clone --depth 1 https://github.com/nearaura/OnmyojiAutoScript /tmp/oasm
-git -C /tmp/oasm rev-parse HEAD            # → f1ba2a5c…
+# ① 本地 vendor 的提交 / pin 记录 / 补丁态
+git -C vendor/oas rev-parse HEAD   # → 与 pin 块的 commit 逐字相同
+cat vendor/oas/.oas-ref            # → url/ref/commit/patches 与 pin 块一致
+bash tools/fetch_vendor.sh --check # → CHECK: OK（3 个补丁均 applied）
 
-# ② 逐个文件比对 blob 哈希（vendor/oas 不是 git 仓库，只能比内容）
-for f in README.md gui.py requirements.txt module/base/utils/utils.py; do
-  echo "$f ours=$(git hash-object vendor/oas/$f) up=$(git hash-object /tmp/oasm/$f)"
-done
+# ② 改动范围 = 补丁覆盖的文件 + .oas-ref（多出别的文件 = vendor 被手工改过）
+git -C vendor/oas status --porcelain
 ```
 
-结果：`README.md` / `gui.py` / `requirements.txt` **哈希完全一致**；
-`module/base/utils/utils.py` 是唯一不同的文件 —— 差异就是本仓库打的补丁
-（`np.int` → `np.int64`，Python 3.13 / 新版 numpy 已移除 `np.int`），逐行 diff 与
-`patches/oas-3.13.patch` 完全对应。
+`status` 应正好是这几行：`M module/base/utils/utils.py`（`oas-3.13.patch`）、
+`M module/server/__init__.py`（`bg72-…patch`）、`M module/device/control.py` +
+`M module/device/screenshot.py` + `?? module/device/method/android_impl.py`（`p0b-android-impl.patch`）、
+`?? .oas-ref`（脚本写的 pin 记录）。所以 `vendor/oas` = 上游 pin 块的 commit + `patches/` 下 3 个补丁。
 
-> 所以：`vendor/oas` = 上游 `dev@f1ba2a5c` + `patches/oas-3.13.patch`。
+从零核对（要联网）：上游浅克隆到 `/tmp/oasm`，`git -C /tmp/oasm rev-parse HEAD` 应与 pin 块相同；
+再用 `git hash-object` 比未打补丁的文件（`README.md` / `gui.py` / `requirements.txt`）应一致，
+`module/base/utils/utils.py` 的差异就是 `patches/oas-3.13.patch`
+（`np.int` → `np.int64`，Python 3.13 / 新版 numpy 已移除 `np.int`）。
 
-其他可用 ref（`git ls-remote --tags --heads` 于 2026-11-14 观测）：
+其他可用 ref（`git ls-remote --tags --heads` 现查，sha 别照抄本文）：
 
-- 分支：`dev`（默认，f1ba2a5c）、`master`（48f34cb0，较旧的一条线）、`solana`
-- 标签：`oas-install-v0.0.1` / `-v0.0.2` / `-v0.0.3` / `oas-install-v1.0.0`（7d938c6b，2023-12-06）
+- 分支：`dev`（默认）、`master`（较旧的一条线）、`solana`
+- 标签：`oas-install-v0.0.1` / `-v0.0.2` / `-v0.0.3` / `oas-install-v1.0.0`（2023-12-06）
   —— 这些 tag 都**早于**当前 `dev`，不要拿它们当 pin。
 
 ## 3. 拉取与打补丁
@@ -63,14 +67,14 @@ bash tools/fetch_vendor.sh --check         # 只校验：vendor 是否 git 仓�
 - `vendor/oas` 不是 git 仓库时**就地 `git init`**，再 `fetch --depth 1` + `reset --hard`
   + `clean -xdf` 对齐上游 —— **不删目录重建**，避免误删本地改动/缓存；
 - 已经是 git 仓库时只做 fetch + reset + clean；
-- 补丁用 `git apply -p0`（**必须是 -p0**：补丁头是 `--- /tmp/utils.py.orig` /
-  `+++ vendor/oas/...`，默认 `-p1` 会把路径削成 `oas/...` 然后报
-  `No such file or directory`）；
+- 补丁的 strip level 由 `strip_level()` 按补丁首行自动判：`oas-3.13.patch` 的头是
+  `--- /tmp/utils.py.orig` → **-p0**；另两个是 `--- a/vendor/...` → **-p1**；
+  判错会报 `No such file or directory`；
 - 已打过补丁（`--check --reverse` 通过）就跳过，重复执行不会失败；
 - 成功后写 `vendor/oas/.oas-ref`（url / ref / commit / 时间 / 补丁路径），下次 `--check`
-- 上游 `dev@a9732b93` 起多出顶层目录 `bin/dev_tools/fluentui/tests/website/.github`（约 19 MB）；已在 `app/build.gradle` 的 chaquopy excludes 里排掉（不打包进 APK）。
-
-  可直接读它核对 pin。
+  可直接读它核对 pin；
+- 上游 pin 块的 commit 起多出顶层目录 `bin/dev_tools/fluentui/tests/website/.github`（约 19 MB）；
+  已在 `app/build.gradle` 的 chaquopy excludes 里排掉（不打包进 APK）。
 
 ## 4. 许可与归属（重要）
 
