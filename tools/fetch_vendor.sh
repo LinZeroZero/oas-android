@@ -17,8 +17,8 @@
 set -u
 
 UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/nearaura/OnmyojiAutoScript}"
-# 上游默认分支是 dev（2026-11-14 实测：clone 下来的 HEAD 是 origin/dev，
-# refs/heads/dev=f1ba2a5c…；master 是另一条较旧的线，不存在 main）
+# 上游默认分支是 dev（2026-11-14 实测：clone 下来的 HEAD 是 origin/dev；
+# master 是另一条较旧的线，不存在 main。具体 commit 别写死在这，看 .oas-ref / UPSTREAM.md）
 REF="${REF:-dev}"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -112,8 +112,9 @@ fi
 # ---------------------------------------------------------------- #
 # fetch
 # ---------------------------------------------------------------- #
-if [ ! -f "$PATCH" ]; then
-    say "缺少补丁文件 $PATCH"
+# 遍历式补丁化（PR #104）后不再有单个 $PATCH 变量；这里只检查补丁目录非空
+if ! ls -1 "$PATCH_DIR"/*.patch >/dev/null 2>&1; then
+    say "缺少补丁文件（$PATCH_DIR/*.patch 为空）"
     exit 1
 fi
 

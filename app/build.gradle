@@ -73,6 +73,14 @@ android {
                 exclude 'assets/**'
                 exclude 'config/**'
                 exclude 'deploy/**'
+                // 2026-12-17 上游 dev 更新后新出现的顶层目录（上游有、我们不打包）
+                exclude 'bin/**'
+                exclude 'dev_tools/**'
+                exclude 'fluentui/**'
+                exclude 'tests/**'
+                exclude 'website/**'
+                exclude '.github/**'
+                exclude 'docker-compose.yaml'
             }
         }
     }
