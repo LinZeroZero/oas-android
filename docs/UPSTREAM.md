@@ -12,14 +12,17 @@
 | 许可 | **GPL-3.0**（见上游 `LICENSE`；本仓库 `LICENSE` 同为 GPL-3.0，修改声明见 README） |
 | 默认分支 | `dev`（**不是** `main`，也不是 `master`） |
 
-## 2. 本地 pin（2026-11-14 实测确定）
+## 2. 本地 pin（2026-12-17 更新）
 
 ```
-url    = https://github.com/nearaura/OnmyojiAutoScript
-ref    = dev
-commit = f1ba2a5c504876b200a8bf4416a94c5631a870bb   (2026-11-12 21:33:30 +0800)
-patch  = patches/oas-3.13.patch
+url     = https://github.com/nearaura/OnmyojiAutoScript
+ref     = dev
+commit  = a9732b93bc643705496fec3d7fbc354e5c6f8bc4   (2026-12-17 fetch)
+patches = patches/bg72-server-init-deploy-optional.patch patches/oas-3.13.patch patches/p0b-android-impl.patch
 ```
+
+> 上一版 pin 是 `dev@f1ba2a5c`（2026-11-14）。2026-12-17 升到 `a9732b93`，3 个补丁重放全部 applied（`bash tools/fetch_vendor.sh --check` → CHECK: OK，`.oas-ref` 已生成）。
+> 升后实测：smoke_base ok=8/fail=0、ocr_modules 6/6（Digit after_process=1234）、device 矩阵 4/33、loop_probe roi 149.68 / blank_roi 0.0。
 
 **怎么确定的**（可重复验证，不是猜的）：
 
@@ -65,6 +68,8 @@ bash tools/fetch_vendor.sh --check         # 只校验：vendor 是否 git 仓�
   `No such file or directory`）；
 - 已打过补丁（`--check --reverse` 通过）就跳过，重复执行不会失败；
 - 成功后写 `vendor/oas/.oas-ref`（url / ref / commit / 时间 / 补丁路径），下次 `--check`
+- 上游 `dev@a9732b93` 起多出顶层目录 `bin/dev_tools/fluentui/tests/website/.github`（约 19 MB）；已在 `app/build.gradle` 的 chaquopy excludes 里排掉（不打包进 APK）。
+
   可直接读它核对 pin。
 
 ## 4. 许可与归属（重要）
