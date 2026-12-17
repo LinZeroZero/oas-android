@@ -43,9 +43,18 @@ git -C vendor/oas status --porcelain
 `M module/device/screenshot.py` + `?? module/device/method/android_impl.py`（`p0b-android-impl.patch`）、
 `?? .oas-ref`（脚本写的 pin 记录）。所以 `vendor/oas` = 上游 pin 块的 commit + `patches/` 下 3 个补丁。
 
-从零核对（要联网）：上游浅克隆到 `/tmp/oasm`，`git -C /tmp/oasm rev-parse HEAD` 应与 pin 块相同；
-再用 `git hash-object` 比未打补丁的文件（`README.md` / `gui.py` / `requirements.txt`）应一致，
-`module/base/utils/utils.py` 的差异就是 `patches/oas-3.13.patch`
+从零核对（要联网，命令可直接复制；URL 见 §1）：
+
+```bash
+git clone --depth 1 -b dev https://github.com/nearaura/OnmyojiAutoScript /tmp/oasm
+git -C /tmp/oasm rev-parse HEAD          # → 应与 pin 块的 commit 逐字相同（sha 别照抄本文）
+for f in README.md gui.py requirements.txt module/base/utils/utils.py; do
+  echo "$f ours=$(git hash-object vendor/oas/$f) up=$(git hash-object /tmp/oasm/$f)"
+done
+```
+
+期望：`README.md` / `gui.py` / `requirements.txt` 的 `ours=` 与 `up=` 相同；
+`module/base/utils/utils.py` 不同，差异就是 `patches/oas-3.13.patch`
 （`np.int` → `np.int64`，Python 3.13 / 新版 numpy 已移除 `np.int`）。
 
 其他可用 ref（`git ls-remote --tags --heads` 现查，sha 别照抄本文）：
